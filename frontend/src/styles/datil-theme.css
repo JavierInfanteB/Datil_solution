@@ -1204,3 +1204,227 @@ h1, h2, h3 {
 }
 .datil-idioma:hover, .datil-idioma:focus-visible { border-color: var(--datil-accent); outline: none; }
 @media print { .datil-idioma { display: none; } }
+
+/* ---------- Seguridad: verificación en dos pasos ---------- */
+
+.datil-actions {
+  flex-wrap: wrap;
+}
+
+.datil-muted {
+  color: var(--datil-text-muted);
+  font-size: 0.9rem;
+}
+
+.datil-field-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-width: 22rem;
+  margin: 0.75rem 0;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.datil-code-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.15rem;
+  letter-spacing: 0.2em;
+  text-align: center;
+}
+
+.datil-qr {
+  display: block;
+  margin: 0.75rem 0;
+  background: #fff;
+  padding: 6px;
+  border: 1px solid var(--datil-border);
+  border-radius: 6px;
+}
+
+.datil-secret {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-all;
+  user-select: all;
+}
+
+/* ---------- Contraseñas: medidor, política y sesiones ---------- */
+
+.datil-modal-wide {
+  width: min(92vw, 520px);
+  max-width: 520px;
+  max-height: 90vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.datil-pw-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: 600;
+  color: var(--datil-text-muted);
+}
+
+.datil-pw-wrap {
+  position: relative;
+  display: flex;
+}
+
+.datil-pw-wrap input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.55rem 5.2rem 0.55rem 0.7rem;
+  border-radius: 6px;
+  border: 1px solid var(--datil-border);
+  background: var(--datil-bg);
+  color: var(--datil-text);
+  font-size: 0.86rem;
+  font-family: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 400;
+}
+
+.datil-pw-toggle {
+  position: absolute;
+  right: 0.35rem;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  color: var(--datil-accent-text, var(--datil-text));
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+}
+
+.datil-pw-toggle:hover {
+  text-decoration: underline;
+}
+
+.datil-pw-strength {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.datil-pw-meter-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.datil-pw-meter {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  flex: 1;
+}
+
+.datil-pw-meter span {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--datil-border);
+}
+
+.datil-pw-meter.nivel-0 span.on,
+.datil-pw-meter.nivel-1 span.on {
+  background: var(--datil-down);
+}
+
+.datil-pw-meter.nivel-2 span.on {
+  background: var(--datil-accent);
+}
+
+.datil-pw-meter.nivel-3 span.on,
+.datil-pw-meter.nivel-4 span.on {
+  background: var(--datil-up);
+}
+
+.datil-pw-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  min-width: 5.5rem;
+  text-align: right;
+}
+
+.datil-pw-reqs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 0.25rem 1rem;
+  font-size: 0.8rem;
+  color: var(--datil-text-muted);
+}
+
+.datil-pw-reqs li {
+  display: flex;
+  gap: 0.45rem;
+}
+
+.datil-pw-reqs li.ok {
+  color: var(--datil-up);
+}
+
+.datil-sessions {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.datil-sessions li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--datil-border);
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
+
+.datil-badge-inline {
+  margin-left: 0.5rem;
+}
+
+.datil-notice {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border-left: 3px solid var(--datil-accent);
+  background: var(--datil-bg);
+  color: var(--datil-text);
+  font-size: 0.85rem;
+}
+.datil-pw-field > input {
+  padding: 0.55rem 0.7rem;
+  border-radius: 6px;
+  border: 1px solid var(--datil-border);
+  background: var(--datil-bg);
+  color: var(--datil-text);
+  font-size: 0.86rem;
+  font-family: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 400;
+}
+
+.datil-pw-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}

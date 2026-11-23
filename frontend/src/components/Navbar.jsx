@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { useTheme } from "../contexts/ThemeContext";
 import Logo from "./Logo";
+import MyAccount from "./MyAccount";
 
 const ROLE_LABEL = { admin: "Administrador", consultor: "Consultor" };
 
@@ -10,6 +12,7 @@ export default function Navbar({ modules, active, onSelect, badges = {} }) {
   const { isDark, toggleTheme } = useTheme();
   // Solo aplica en celular: ahí el menú se pliega detrás del botón "Menú".
   const [menuOpen, setMenuOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
 
   const select = (mod, sectionId) => {
     onSelect(mod, sectionId);
@@ -83,11 +86,15 @@ export default function Navbar({ modules, active, onSelect, badges = {} }) {
             <span className="datil-user-name">{user?.name}</span>
             <span className="datil-user-role">{ROLE_LABEL[user?.role] ?? "Usuario"}</span>
           </div>
+          <button className="datil-btn datil-btn-secondary datil-btn-block" onClick={() => setAccountOpen(true)}>
+            Mi cuenta
+          </button>
           <button className="datil-btn datil-btn-secondary datil-btn-block" onClick={logout}>
             Cerrar sesión
           </button>
         </div>
       </div>
+      {accountOpen && createPortal(<MyAccount onClose={() => setAccountOpen(false)} />, document.body)}
     </aside>
   );
 }

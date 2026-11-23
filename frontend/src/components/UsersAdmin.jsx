@@ -1,7 +1,11 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import apiClient from "../api/client";
 import { useAuth } from "../contexts/AuthContext";
 import { apiError } from "../utils/risk";
+import { evaluar } from "../utils/passwordPolicy";
+import PasswordDialog from "./PasswordDialog";
+import PasswordField from "./PasswordField";
+import PasswordStrength from "./PasswordStrength";
 
 const ROLE_LABEL = { usuario: "Usuario", consultor: "Consultor", admin: "Administrador" };
 const EMPTY_FORM = { username: "", name: "", password: "", role: "usuario", puesto: "" };
@@ -13,6 +17,21 @@ export default function UsersAdmin({ users, puestos, roles, reload }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [message, setMessage] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [resetting, setResetting] = useState(null); // usuario al que se le cambia la contraseña
+  const [sessionCounts, setSessionCounts] = useState({}); // usuario -> sesiones abiertas
+
+  const loadSessions = useCallback(
+    () =>
+      apiClient
+        .get("/api/seguridad/admin/cuentas")
+        .then(({ data }) => setSessionCounts(Object.fromEntries(data.accounts.map((a) => [a.username, a.sessions]))))
+        .catch(() => {}), // el conteo es informativo: si falla, la tabla sigue funcionando
+    []
+  );
+
+  useEffect(() => {
+    loadSessions();
+  }, [loadSessions]);
 
   const consultants = users.filter((u) => u.role === "consultor");
 
@@ -22,16 +41,22 @@ export default function UsersAdmin({ users, puestos, roles, reload }) {
     return request()
       .then(() => {
         setMessage({ ok: true, text: okText });
-        return reload();
+        return Promise.all([reload(), loadSessions()]);
       })
       .catch((err) => setMessage({ ok: false, text: apiError(err, "No se pudo guardar el cambio.") }))
       .finally(() => setBusy(false));
   };
 
-  // Cambia la contraseña de un usuario: se pide con prompt para no dejar un campo más en la tabla.
-  const resetPassword = (u) => {
-    const password = window.prompt(`Nueva contraseña para ${u.username} (mín. 8 caracteres)`);
-    if (password) run(() => apiClient.patch(`/api/users/${u.username}`, { password }), `Contraseña de ${u.username} cambiada.`);
+  const closeSessions = (u) => {
+    if (window.confirm(`Cerrar todas las sesiones abiertas de ${u.username}? Tendrá que iniciar sesión de nuevo.`))
+      run(() => apiClient.post(`/api/seguridad/admin/cuentas/${u.username}/cerrar-sesiones`), `Sesiones de ${u.username} cerradas.`);
+  };
+
+  // Cambia la contraseña de un usuario desde una ventana con el medidor de la política (ver PasswordDialog).
+  const resetPassword = async ({ password }) => {
+    await apiClient.patch(`/api/users/${resetting.username}`, { password });
+    setMessage({ ok: true, text: `Contraseña de ${resetting.username} cambiada; sus sesiones abiertas se cerraron.` });
+    loadSessions();
   };
 
   const remove = (u) => {
@@ -49,6 +74,7 @@ export default function UsersAdmin({ users, puestos, roles, reload }) {
   };
 
   const field = (name) => ({ value: form[name], onChange: (e) => setForm({ ...form, [name]: e.target.value }) });
+  const passwordValid = evaluar(form.password, form.username, form.name).valida;
 
   return (
     <>
@@ -63,10 +89,7 @@ export default function UsersAdmin({ users, puestos, roles, reload }) {
             Nombre
             <input {...field("name")} required autoComplete="off" />
           </label>
-          <label>
-            Contraseña (mín. 8)
-            <input type="password" {...field("password")} required minLength={8} autoComplete="new-password" />
-          </label>
+          <PasswordField label="Contraseña" value={form.password} onChange={(password) => setForm({ ...form, password })} />
           <label>
             Rol
             <select {...field("role")}>
@@ -87,8 +110,9 @@ export default function UsersAdmin({ users, puestos, roles, reload }) {
             </select>
           </label>
         </div>
+        <PasswordStrength password={form.password} username={form.username} name={form.name} />
         <div className="datil-actions">
-          <button className="datil-btn datil-btn-primary" disabled={busy}>
+          <button className="datil-btn datil-btn-primary" disabled={busy || !passwordValid}>
             Crear usuario
           </button>
         </div>
@@ -164,8 +188,16 @@ export default function UsersAdmin({ users, puestos, roles, reload }) {
                   )}
                 </td>
                 <td>
-                  <button className="datil-btn datil-btn-secondary" disabled={busy} onClick={() => resetPassword(u)}>
+                  <button className="datil-btn datil-btn-secondary" disabled={busy} onClick={() => setResetting(u)}>
                     Cambiar contraseña
+                  </button>{" "}
+                  <button
+                    className="datil-btn datil-btn-secondary"
+                    disabled={busy || (sessionCounts[u.username] ?? 0) <= (u.username === me.username ? 1 : 0)}
+                    onClick={() => closeSessions(u)}
+                    title="Cierra las sesiones abiertas en todos sus dispositivos"
+                  >
+                    Cerrar sesiones ({sessionCounts[u.username] ?? 0})
                   </button>{" "}
                   <button
                     className="datil-btn datil-btn-secondary"
@@ -186,6 +218,15 @@ export default function UsersAdmin({ users, puestos, roles, reload }) {
           </tbody>
         </table>
       </div>
+      {resetting && (
+        <PasswordDialog
+          title={`Nueva contraseña para ${resetting.username}`}
+          username={resetting.username}
+          name={resetting.name}
+          onSubmit={resetPassword}
+          onClose={() => setResetting(null)}
+        />
+      )}
     </>
   );
 }
