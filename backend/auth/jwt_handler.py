@@ -30,6 +30,7 @@ def create_token(user_id, username, role):
     token = jwt.encode(payload, Config.SECRET_KEY, algorithm="HS256")
     ip = request.remote_addr if has_request_context() else None
     device = request.headers.get("User-Agent") if has_request_context() else None
+    close_expired_sessions()  # las sesiones vencidas no se quedan "abiertas" para siempre en la tabla
     repo.session_create(jti, user_id, ip, device)
     return token
 
@@ -41,6 +42,23 @@ def decode_token(token):
 def touch_session(jti):
     """Marca la sesion como activa ahora mismo (reinicia el contador de 10 min)."""
     repo.session_touch(jti)
+
+
+def close_expired_sessions():
+    return repo.sessions_close_expired(Config.SESSION_TIMEOUT.total_seconds(), Config.TOKEN_MAX_AGE.total_seconds())
+
+
+def session_status(jti):
+    """'activa' | 'inactividad' (vencio y se cierra aqui) | 'cerrada' (logout o cierre remoto) | 'desconocida'."""
+    row = repo.session_state(jti)
+    if row is None:
+        return "desconocida"
+    if row["cerrada_en"] is not None:
+        return "cerrada"
+    if datetime.now(timezone.utc) - row["ultima_actividad"] > Config.SESSION_TIMEOUT:
+        repo.session_end(jti)
+        return "inactividad"
+    return "activa"
 
 
 def _elapsed(jti):

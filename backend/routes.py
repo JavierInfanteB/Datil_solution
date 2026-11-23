@@ -12,10 +12,12 @@ from modules.risk import risk_bp
 from modules.trading import trading_bp
 from modules.users import users_bp
 from modules.agent import agent_bp
+from seguridad import seguridad_bp
 
 
 def register_routes(app):
     app.register_blueprint(auth_bp)
+    app.register_blueprint(seguridad_bp)
     app.register_blueprint(portfolio_bp)
     app.register_blueprint(trading_bp)
     app.register_blueprint(history_bp)

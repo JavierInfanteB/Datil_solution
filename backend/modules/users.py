@@ -7,6 +7,8 @@ from werkzeug.security import generate_password_hash
 from db import accounts as repo
 from db import connection as c
 from db import portfolio as portfolio_repo
+from seguridad import contrasenas
+from seguridad import repositorio as seguridad_repo
 from utils import notifications
 from utils.accounts import ROLES, load_puestos
 from utils.decorators import require_auth, require_role
@@ -14,7 +16,6 @@ from utils.decorators import require_auth, require_role
 users_bp = Blueprint("users", __name__, url_prefix="/api/users")
 
 USERNAME = re.compile(r"^[a-z0-9_.-]{3,32}$")
-MIN_PASSWORD = 8
 MAX_NAME = 120  # usuarios.nombre es VARCHAR(120)
 PUBLIC_FIELDS = ("id", "username", "name", "role", "puesto", "consultant", "disabled", "deleted")
 
@@ -46,6 +47,14 @@ def _apply_assignment(username, body):
         repo.set_consultant(username, body["consultant"] or None, g.current_user["id"])
 
 
+def _password_error(password, username, name):
+    """Respuesta 400 con lo que le falta a la contraseña según la política, o None si es aceptable."""
+    faltan = contrasenas.incumplidos(password, username, name)
+    if not faltan:
+        return None
+    return jsonify({"error": contrasenas.mensaje(faltan), "requirements": faltan}), 400
+
+
 @users_bp.route("", methods=["GET"])
 @require_auth
 @require_role("admin")
@@ -60,13 +69,14 @@ def create_user():
     body = request.get_json(silent=True) or {}
     username = (body.get("username") or "").strip().lower()
     name = (body.get("name") or "").strip()
-    password = body.get("password") or ""
+    password = body.get("password") if isinstance(body.get("password"), str) else ""
     role = body.get("role") or "usuario"
 
     if not USERNAME.match(username) or not name or len(name) > MAX_NAME:
         return jsonify({"error": "Usuario (3 a 32 letras minúsculas, números, . _ -) y nombre son requeridos"}), 400
-    if len(password) < MIN_PASSWORD:
-        return jsonify({"error": f"La contraseña necesita al menos {MIN_PASSWORD} caracteres"}), 400
+    rejected = _password_error(password, username, name)
+    if rejected:
+        return rejected
     if role not in ROLES:
         return jsonify({"error": "Rol inválido"}), 400
 
@@ -98,10 +108,13 @@ def update_user(username):
         return jsonify({"error": "El usuario no existe"}), 404
 
     # Primero se valida todo: si algo falla no se guarda nada.
-    if "password" in body and len(body["password"] or "") < MIN_PASSWORD:
-        return jsonify({"error": f"La contraseña necesita al menos {MIN_PASSWORD} caracteres"}), 400
     if "name" in body and (not (body["name"] or "").strip() or len(body["name"].strip()) > MAX_NAME):
         return jsonify({"error": "El nombre no puede quedar vacío ni pasar de 120 caracteres"}), 400
+    if "password" in body:
+        rejected = _password_error(body["password"] if isinstance(body["password"], str) else "", username,
+                                   body["name"].strip() if "name" in body else user["name"])
+        if rejected:
+            return rejected
     if "disabled" in body and username == g.current_user["username"]:
         return jsonify({"error": "No puedes suspender tu propia cuenta"}), 400
     new_role = body.get("role", user["role"])
@@ -116,6 +129,11 @@ def update_user(username):
     with c.transaction():
         if "password" in body:
             repo.set_password(username, generate_password_hash(body["password"]))
+            # Con otra contraseña, quien tuviera la anterior no debe seguir dentro (si es la propia, se conserva esta sesión).
+            keep = g.current_user["jti"] if username == g.current_user["username"] else None
+            closed = seguridad_repo.cerrar_sesiones(user["id"], excepto_jti=keep)
+            seguridad_repo.auditar(g.current_user["id"], "contrasena_cambiar_admin", request.remote_addr, username,
+                                   cliente_id=user["id"], despues={"sesiones_cerradas": closed})
         if "name" in body:
             repo.set_name(username, body["name"].strip())
         if "disabled" in body:

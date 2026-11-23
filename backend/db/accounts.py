@@ -150,6 +150,23 @@ def session_touch(jti):
     c.execute("UPDATE sesiones SET ultima_actividad = now() WHERE jti = %s AND cerrada_en IS NULL", (jti,))
 
 
+def session_state(jti):
+    """{'ultima_actividad', 'cerrada_en'} de la sesion; None si no existe."""
+    try:
+        return c.fetch_one("SELECT ultima_actividad, cerrada_en FROM sesiones WHERE jti = %s", (jti,))
+    except psycopg.Error:  # jti con formato invalido
+        return None
+
+
+def sessions_close_expired(idle_seconds, max_age_seconds):
+    """Cierra las sesiones abiertas que ya vencieron por inactividad o por antiguedad (la fila queda con la hora real)."""
+    return c.execute(
+        "UPDATE sesiones SET cerrada_en = LEAST(now(), ultima_actividad + make_interval(secs => %(idle)s)) "
+        "WHERE cerrada_en IS NULL AND (ultima_actividad < now() - make_interval(secs => %(idle)s) "
+        "OR iniciada_en < now() - make_interval(secs => %(age)s))",
+        {"idle": idle_seconds, "age": max_age_seconds})
+
+
 def session_end(jti):
     c.execute("UPDATE sesiones SET cerrada_en = now() WHERE jti = %s AND cerrada_en IS NULL", (jti,))
 

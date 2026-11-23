@@ -4,7 +4,7 @@ from functools import wraps
 import jwt as pyjwt
 from flask import g, jsonify, request
 
-from auth.jwt_handler import decode_token, is_session_active, touch_session
+from auth.jwt_handler import decode_token, session_status, touch_session
 from utils import audit
 from utils.accounts import effective_permissions, find_user
 
@@ -26,8 +26,11 @@ def require_auth(f):
         except pyjwt.InvalidTokenError:
             return jsonify({"error": "Token inválido"}), 401
 
-        if not is_session_active(payload["jti"]):
+        estado = session_status(payload["jti"])
+        if estado == "inactividad":
             return jsonify({"error": "Sesión expirada por inactividad"}), 401
+        if estado != "activa":
+            return jsonify({"error": "Tu sesión fue cerrada. Inicia sesión de nuevo."}), 401
 
         # El rol y el puesto salen de la base de datos, no del token: cambiarlos o dar de baja a
         # alguien surte efecto en su siguiente peticion, sin esperar a que venza su sesion.

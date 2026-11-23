@@ -12,12 +12,21 @@ load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 DEMO_READONLY = os.environ.get("DEMO_READONLY") == "1"
 
 
+def _minutos(nombre, defecto):
+    try:
+        valor = int(os.environ.get(nombre, defecto))
+    except ValueError:
+        return defecto
+    return valor if valor > 0 else defecto
+
+
 class Config:
     # En produccion esto DEBE venir de una variable de entorno real.
     SECRET_KEY = os.environ.get("SECRET_KEY", "datil-solutions-dev-secret-change-in-prod")
 
-    # Ventana de inactividad: se reinicia con cada peticion autenticada.
-    SESSION_TIMEOUT = timedelta(minutes=10)
+    # Ventana de inactividad: se reinicia con cada peticion autenticada. El frontend la recibe del servidor
+    # (login y /api/auth/verify), asi que solo se cambia aqui: SESION_INACTIVIDAD_MIN (minutos, 10 por defecto).
+    SESSION_TIMEOUT = timedelta(minutes=_minutos("SESION_INACTIVIDAD_MIN", 10))
     # Tope absoluto de vida del token, independiente de la actividad.
     TOKEN_MAX_AGE = timedelta(hours=8)
 

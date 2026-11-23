@@ -1,4 +1,10 @@
 """Punto de entrada de la API Datil Solutions."""
+import sys
+from pathlib import Path
+
+# La seguridad de acceso (2FA y bloqueo) vive en seguridad/, en la raiz del proyecto, fuera de backend/.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 
@@ -17,7 +23,7 @@ def create_app():
     if DEMO_READONLY:
         @app.before_request
         def block_writes():
-            if request.method not in ("GET", "HEAD", "OPTIONS") and request.path not in ("/api/auth/login", "/api/auth/logout", "/api/agent/ask"):
+            if request.method not in ("GET", "HEAD", "OPTIONS") and request.path not in ("/api/auth/login", "/api/auth/2fa/verify", "/api/auth/2fa/resend", "/api/auth/logout", "/api/agent/ask"):
                 return jsonify({"error": "Modo de pruebas: solo lectura, no se pueden hacer cambios."}), 403
 
     @app.route("/api/health")

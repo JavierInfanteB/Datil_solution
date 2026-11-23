@@ -21,6 +21,7 @@ RUN pip install -r backend/requirements.txt gunicorn
 
 RUN useradd --system --no-create-home app
 COPY --chown=app backend backend
+COPY --chown=app seguridad seguridad
 COPY --chown=app database database
 
 USER app

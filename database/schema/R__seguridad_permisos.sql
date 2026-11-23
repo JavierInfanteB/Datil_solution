@@ -37,7 +37,7 @@ GRANT SELECT ON ALL TABLES IN SCHEMA datil TO datil_app, datil_readonly;
 GRANT INSERT, UPDATE ON
     puestos, asignaciones_consultor, sesiones, acciones_catalogo, posiciones_accion,
     emisiones, subastas, ordenes_bono, lotes_bono, sugerencias, alertas, avisos, metas, preferencias_alerta,
-    envios_aviso, historial_patrimonio, series_mercado
+    envios_aviso, historial_patrimonio, series_mercado, desafios_2fa
     TO datil_app;
 -- usuarios: UPDATE en todas las columnas MENOS efectivo_mxn (el saldo solo cambia por el trigger del libro de efectivo).
 GRANT INSERT ON usuarios TO datil_app;
