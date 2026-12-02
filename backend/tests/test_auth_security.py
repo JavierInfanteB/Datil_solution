@@ -198,7 +198,7 @@ def test_role_groups_coherence():
     assert RoleCode.AUDITOR in AUDIT_READERS
 
 
-@pytest.mark.asyncio
+@pytest.mark.anyio
 async def test_require_roles_allows_permitted_role(sample_user_id: uuid.UUID):
     guard = require_roles(RoleCode.OPERATIONS, RoleCode.SYSTEM_ADMIN)
     principal = Principal(user_id=sample_user_id, role=RoleCode.OPERATIONS)
@@ -207,7 +207,7 @@ async def test_require_roles_allows_permitted_role(sample_user_id: uuid.UUID):
     assert result == principal
 
 
-@pytest.mark.asyncio
+@pytest.mark.anyio
 async def test_require_roles_forbids_unauthorized_role(sample_user_id: uuid.UUID):
     guard = require_roles(RoleCode.RISK_COMPLIANCE, RoleCode.SYSTEM_ADMIN)
     client_principal = Principal(user_id=sample_user_id, role=RoleCode.CLIENT)
@@ -231,7 +231,7 @@ def test_security_headers_dictionary():
     assert "Strict-Transport-Security" in SECURITY_HEADERS
 
 
-@pytest.mark.asyncio
+@pytest.mark.anyio
 async def test_security_headers_middleware_application():
     middleware = SecurityHeadersMiddleware(app=None)
 

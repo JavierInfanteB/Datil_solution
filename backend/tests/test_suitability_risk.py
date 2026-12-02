@@ -21,13 +21,12 @@ import pytest
 from app.models import Instrument, RiskProfile
 from app.models.enums import (
     AssetClass,
-    FindingSeverity,
     KnowledgeLevel,
     LiquidityNeed,
     LiquidityTier,
     RiskProfileCategory,
 )
-from app.schemas.risk import LimitStatus, RiskQuestionnaire
+from app.schemas.risk import FindingSeverity, LimitStatus, RiskQuestionnaire
 from app.services.risk_exposure import EffectiveLimits, Exposures, Holding, compute_exposures
 from app.services.risk_monitoring_service import (
     desired_alerts,
