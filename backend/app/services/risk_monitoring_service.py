@@ -315,7 +315,7 @@ class RiskMonitoringService:
             extra={
                 "portfolio_id": str(portfolio.id),
                 "breaches": breaches,
-                "created": len(created),
+                "alerts_created": len(created),
                 "closed": closed,
             },
         )

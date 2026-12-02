@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Bot, MessageSquare, Send, Sparkles, X, User, PhoneCall, HelpCircle } from "lucide-react";
+import { Bot, Send, Sparkles, X, PhoneCall } from "lucide-react";
 import { apiRequest } from "../lib/api";
 import { useAuthStore } from "../store/auth";
 

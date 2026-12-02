@@ -42,6 +42,7 @@ from app.models import (
     RiskRule,
     Role,
     Sector,
+    Transaction,
     User,
 )
 from app.models.enums import (
@@ -54,7 +55,11 @@ from app.models.enums import (
     PortfolioStrategy,
     PriceSource,
     RiskProfileCategory,
+    TransactionStatus,
+    TransactionType,
 )
+from app.services.valuation_service import SnapshotExistsError, ValuationService
+from app.services.risk_monitoring_service import RiskMonitoringService
 
 logger = logging.getLogger(__name__)
 
@@ -244,30 +249,32 @@ async def seed_market_data(session: AsyncSession, as_of: date) -> None:
         t: i for t, i in (await session.execute(select(Instrument.ticker, Instrument.id))).all()
     }
     currency_by_ticker = {i["ticker"]: i["currency"] for i in INSTRUMENTS}
-    await _upsert(
-        session,
-        MarketPrice,
-        [
-            dict(
-                instrument_id=instrument_ids[t],
-                price_date=as_of,
-                close_price=p,
-                currency=currency_by_ticker[t],
-                source=PriceSource.MANUAL,
-            )
-            for t, p in PRICES.items()
-        ],
-        ["instrument_id", "price_date", "source"],
-    )
-    await _upsert(
-        session,
-        ExchangeRate,
-        [
-            dict(base_currency=b, quote_currency=q, rate_date=as_of, rate=r, source=PriceSource.MANUAL)
-            for b, q, r in FX_RATES
-        ],
-        ["base_currency", "quote_currency", "rate_date", "source"],
-    )
+    dates_to_seed = [as_of - timedelta(days=60), as_of - timedelta(days=30), as_of]
+    for d in dates_to_seed:
+        await _upsert(
+            session,
+            MarketPrice,
+            [
+                dict(
+                    instrument_id=instrument_ids[t],
+                    price_date=d,
+                    close_price=p,
+                    currency=currency_by_ticker[t],
+                    source=PriceSource.MANUAL,
+                )
+                for t, p in PRICES.items()
+            ],
+            ["instrument_id", "price_date", "source"],
+        )
+        await _upsert(
+            session,
+            ExchangeRate,
+            [
+                dict(base_currency=b, quote_currency=q, rate_date=d, rate=r, source=PriceSource.MANUAL)
+                for b, q, r in FX_RATES
+            ],
+            ["base_currency", "quote_currency", "rate_date", "source"],
+        )
     logger.info("Market data seeded")
 
 
@@ -303,24 +310,33 @@ async def seed_users(session: AsyncSession) -> None:
 
 async def seed_demo(session: AsyncSession, as_of: date) -> None:
     advisor_id = await _id_by(session, User, User.email, "asesor.demo@datil.example")
+    client_user_id = await _id_by(session, User, User.email, "cliente.demo@datil.example")
 
     demo_clients = [
-        ("CLI-100001", "Mariana", "Hernández", ClientSegment.AFFLUENT, RiskProfileCategory.BALANCED, "55.00", 5),
-        ("CLI-100002", "Carlos", "Ortega", ClientSegment.RETAIL, RiskProfileCategory.CONSERVATIVE, "20.00", 3),
-        ("CLI-100003", "Fundación Aurora", "A.C.", ClientSegment.INSTITUTIONAL, RiskProfileCategory.GROWTH, "75.00", 10),
+        ("CLI-100001", "Mariana", "Hernández", ClientSegment.AFFLUENT, RiskProfileCategory.BALANCED, "55.00", 5, client_user_id),
+        ("CLI-100002", "Carlos", "Ortega", ClientSegment.RETAIL, RiskProfileCategory.CONSERVATIVE, "20.00", 3, None),
+        ("CLI-100003", "Fundación Aurora", "A.C.", ClientSegment.INSTITUTIONAL, RiskProfileCategory.GROWTH, "75.00", 10, None),
     ]
-    await _upsert(
-        session,
-        Client,
-        [
-            dict(client_code=code, first_name=fn, last_name=ln, segment=seg, advisor_id=advisor_id)
-            for code, fn, ln, seg, *_ in demo_clients
-        ],
-        ["client_code"],
-    )
+    for code, fn, ln, seg, _cat, _score, _horiz, uid in demo_clients:
+        exists = (await session.execute(select(Client).where(Client.client_code == code))).scalar_one_or_none()
+        if exists:
+            exists.user_id = uid
+            exists.advisor_id = advisor_id
+        else:
+            session.add(
+                Client(
+                    client_code=code,
+                    first_name=fn,
+                    last_name=ln,
+                    segment=seg,
+                    advisor_id=advisor_id,
+                    user_id=uid,
+                )
+            )
+    await session.flush()
 
     now = datetime.now(timezone.utc)
-    for index, (code, _fn, _ln, _seg, category, score, horizon) in enumerate(demo_clients, start=1):
+    for index, (code, _fn, _ln, _seg, category, score, horizon, _uid) in enumerate(demo_clients, start=1):
         client_id = await _id_by(session, Client, Client.client_code, code)
 
         has_profile = (
@@ -406,6 +422,41 @@ async def seed_demo(session: AsyncSession, as_of: date) -> None:
         ["portfolio_id", "instrument_id"],
     )
 
+    # Transactions for the demo portfolio to populate transaction history and cash flow ledger.
+    txns = [
+        (TransactionType.DEPOSIT, None, Decimal(0), Decimal(0), Decimal("1000000.00"), "MXN", now - timedelta(days=60)),
+        (TransactionType.BUY, instrument_ids["CETES_28D"], Decimal("20000"), Decimal("9.80"), Decimal("196000.00"), "MXN", now - timedelta(days=55)),
+        (TransactionType.BUY, instrument_ids["NAFTRAC_ISHRS"], Decimal("1500"), Decimal("55.00"), Decimal("82500.00"), "MXN", now - timedelta(days=50)),
+        (TransactionType.BUY, instrument_ids["AAPL"], Decimal("40"), Decimal("190.00"), Decimal("7600.00"), "USD", now - timedelta(days=45)),
+        (TransactionType.BUY, instrument_ids["MSFT"], Decimal("15"), Decimal("380.00"), Decimal("5700.00"), "USD", now - timedelta(days=40)),
+    ]
+    for tt, inst_id, qty, prc, amt, cur, dt in txns:
+        exists_tx = (
+            await session.execute(
+                select(Transaction.id).where(
+                    Transaction.portfolio_id == portfolio_id,
+                    Transaction.transaction_type == tt,
+                    Transaction.instrument_id == inst_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if not exists_tx:
+            session.add(
+                Transaction(
+                    portfolio_id=portfolio_id,
+                    instrument_id=inst_id,
+                    transaction_type=tt,
+                    quantity=qty,
+                    price=prc,
+                    gross_amount=amt,
+                    net_amount=amt,
+                    currency=cur,
+                    trade_date=dt,
+                    settlement_date=dt + timedelta(days=2),
+                    status=TransactionStatus.SETTLED,
+                )
+            )
+
     # Segment-level concentration limits (portfolio_limits has no natural unique key).
     for segment, rule_code, issuer, equity, illiquid, fx, drawdown in SEGMENT_LIMITS:
         exists = (
@@ -427,17 +478,50 @@ async def seed_demo(session: AsyncSession, as_of: date) -> None:
                     max_drawdown_pct=Decimal(drawdown),
                 )
             )
+    await session.flush()
+
+    await session.commit()
+
+    # Pre-calculate valuations and risk monitoring alerts for immediate dashboard readiness
+    ops_user_id = await _id_by(session, User, User.email, "operaciones.demo@datil.example")
+    val_svc = ValuationService(session)
+    for cut_off in [as_of - timedelta(days=30), as_of]:
+        try:
+            await val_svc.run(
+                portfolio_id=portfolio_id,
+                cut_off_date=cut_off,
+                actor_id=ops_user_id,
+                actor_role="OPERATIONS",
+            )
+        except SnapshotExistsError:
+            pass
+        except Exception as exc:
+            logger.warning(f"Seed valuation skipped for {cut_off}: {exc}")
+
+    risk_svc = RiskMonitoringService(session)
+    try:
+        await risk_svc.evaluate(
+            portfolio_id=portfolio_id,
+            as_of=as_of,
+            actor_id=ops_user_id,
+            actor_role="OPERATIONS",
+        )
+    except Exception as exc:
+        logger.warning(f"Seed risk evaluation skipped: {exc}")
+
     logger.info("Demo data seeded")
 
 
 async def run() -> None:
     as_of = date.today()
     async with AsyncSessionLocal() as session:
-        async with session.begin():
-            await seed_catalogs(session)
-            await seed_market_data(session, as_of)
-            await seed_users(session)
-            await seed_demo(session, as_of)
+        await seed_catalogs(session)
+        await session.commit()
+        await seed_market_data(session, as_of)
+        await session.commit()
+        await seed_users(session)
+        await session.commit()
+        await seed_demo(session, as_of)
     await engine.dispose()
 
 
