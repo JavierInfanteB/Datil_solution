@@ -15,6 +15,8 @@ from app.core.auth import ALL_ROLES, PORTFOLIO_READERS, Principal, require_roles
 from app.db.session import get_session
 from app.models import Alert
 from app.schemas.ai import (
+    AIChatRequest,
+    AIChatResponse,
     AlertExplanation,
     AlertExplanationRequest,
     PortfolioCommentary,
@@ -68,3 +70,21 @@ async def explain_alert(
     if context is None or not client_in_scope(context[1], principal):
         raise not_found()
     return await AIService(session).explain_alert(alert, audience=payload.audience, language=payload.language)
+
+
+@router.post("/chat", response_model=AIChatResponse)
+async def ai_chat(
+    payload: AIChatRequest,
+    principal: Principal = Depends(require_roles(*ALL_ROLES)),
+    session: AsyncSession = Depends(get_session),
+) -> AIChatResponse:
+    """Interactive financial assistant responding to queries on concepts, balances, and advisor contact (Requirement 6)."""
+    if payload.portfolio_id:
+        context = await load_portfolio_context(session, payload.portfolio_id)
+        if context is None or not client_in_scope(context[1], principal):
+            raise not_found()
+    return await AIService(session).chat(
+        message=payload.message,
+        portfolio_id=payload.portfolio_id,
+        language=payload.language,
+    )

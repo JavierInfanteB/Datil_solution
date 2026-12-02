@@ -90,6 +90,24 @@ class AlertExplanation(ORMModel):
     disclaimer: str
 
 
+# ------------------------------------------------------------------ chatbot interaction
+
+
+class AIChatRequest(StrictInput):
+    message: Annotated[str, Field(min_length=1, max_length=1000)]
+    portfolio_id: uuid.UUID | None = None
+    language: Language = "es"
+
+
+class AIChatResponse(ORMModel):
+    reply: str
+    suggested_actions: list[str] = Field(default_factory=list)
+    contact_advisor: bool = False
+    advisor_name: str | None = None
+    source: InsightSource = InsightSource.FALLBACK
+    generated_at: datetime
+
+
 # ------------------------------------------------------- structured LLM output (internal)
 
 

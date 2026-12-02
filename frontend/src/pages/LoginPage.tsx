@@ -64,6 +64,11 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
       <div className="w-full max-w-3xl rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+        {new URLSearchParams(location.search).get("reason") === "inactivity" && (
+          <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+            🔒 Tu sesión ha expirado automáticamente tras 5 minutos de inactividad por motivos de seguridad bancaria.
+          </div>
+        )}
         <h1 className="text-xl font-semibold text-slate-900">Plataforma de Cartera de Inversión</h1>
         <p className="mt-1 text-sm text-slate-600">Dátil Solutions · Inicie sesión para acceder a su espacio de trabajo.</p>
 

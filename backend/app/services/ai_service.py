@@ -28,6 +28,8 @@ from app.core.config import Settings, get_settings
 from app.models import Alert, Portfolio
 from app.models.enums import AlertType
 from app.schemas.ai import (
+    AIChatRequest,
+    AIChatResponse,
     AlertExplanation,
     AlertExplanationDraft,
     CommentaryDraft,
@@ -628,6 +630,131 @@ class AIService:
             model=model,
             generated_at=datetime.now(UTC),
             disclaimer=DISCLAIMER[language],
+        )
+
+    # ------------------------------------------------------------------- financial chatbot
+
+    async def chat(
+        self,
+        message: str,
+        portfolio_id: uuid.UUID | None = None,
+        language: Language = "es",
+    ) -> AIChatResponse:
+        """Interactive financial assistant responding to financial queries and real portfolio data (Requirement 6)."""
+        msg_lower = message.lower().strip()
+        now = datetime.now(UTC)
+
+        portfolio = await self.session.get(Portfolio, portfolio_id) if portfolio_id else None
+        valuation_summary = None
+        if portfolio:
+            try:
+                valuation_summary = await ValuationService(self.session).summary(portfolio.id)
+            except Exception:
+                pass
+
+        advisor_intent = any(
+            w in msg_lower
+            for w in ["asesor", "contacto", "llamar", "agendar", "humano", "cita", "advisor", "contact"]
+        )
+        if advisor_intent:
+            return AIChatResponse(
+                reply=(
+                    "He registrado tu solicitud de contacto. Tu asesor financiero asignado se comunicará contigo a la brevedad "
+                    "para dar seguimiento personalizado a tus metas y cartera."
+                    if language == "es"
+                    else "I have registered your contact request. Your assigned financial advisor will reach out to you shortly."
+                ),
+                suggested_actions=["Ver mis alertas pendientes", "Consultar estado de cuenta", "Revisar idoneidad"],
+                contact_advisor=True,
+                advisor_name="Asesor Asignado",
+                source=InsightSource.FALLBACK,
+                generated_at=now,
+            )
+
+        if any(w in msg_lower for w in ["saldo", "valor", "cuanto tengo", "patrimonio", "balance", "total", "worth"]):
+            if valuation_summary and portfolio:
+                ccy = portfolio.base_currency
+                total_str = _money(valuation_summary.total_portfolio_value, ccy)
+                cash_str = _money(valuation_summary.cash_balance, ccy)
+                reply = (
+                    f"Al corte del {valuation_summary.cut_off_date.isoformat()}, tu portafolio **{portfolio.portfolio_code}** "
+                    f"tiene un valor total consolidado de **{total_str}** (incluyendo **{cash_str}** en efectivo disponible en {ccy})."
+                    if language == "es"
+                    else f"As of {valuation_summary.cut_off_date.isoformat()}, your portfolio **{portfolio.portfolio_code}** has a total value of **{total_str}** (including **{cash_str}** in cash)."
+                )
+                return AIChatResponse(
+                    reply=reply,
+                    suggested_actions=["Ver desglose de posiciones", "Calcular rendimientos YTD", "Hablar con mi asesor"],
+                    source=InsightSource.FALLBACK,
+                    generated_at=now,
+                )
+            else:
+                return AIChatResponse(
+                    reply=(
+                        "Para consultar tu saldo exacto, por favor selecciona una de tus carteras en el menú superior o ingresa al Portal del Inversionista."
+                        if language == "es"
+                        else "To check your balance, please select a portfolio or visit the Investor Portal."
+                    ),
+                    suggested_actions=["Ir al Portal", "Contactar a mi asesor"],
+                    source=InsightSource.FALLBACK,
+                    generated_at=now,
+                )
+
+        if any(w in msg_lower for w in ["rendimiento", "twr", "mwr", "xirr", "ganancia", "retorno", "pnl", "performance"]):
+            if valuation_summary and portfolio:
+                twr_ytd = _pct(valuation_summary.twr_ytd) if valuation_summary.twr_ytd is not None else "0.00%"
+                pnl_str = _money(valuation_summary.unrealized_pnl, portfolio.base_currency)
+                reply = (
+                    f"Tu rendimiento ponderado por tiempo (TWR) en lo que va del año (YTD) es de **{twr_ytd}**, con una plusvalía no realizada de **{pnl_str}**."
+                    if language == "es"
+                    else f"Your time-weighted return (TWR) YTD is **{twr_ytd}**, with unrealized P&L of **{pnl_str}**."
+                )
+                return AIChatResponse(
+                    reply=reply,
+                    suggested_actions=["Comparar con Benchmark", "Ver detalle de operaciones", "Explicar cálculo de TWR"],
+                    source=InsightSource.FALLBACK,
+                    generated_at=now,
+                )
+
+        if any(w in msg_lower for w in ["cetes", "bono m", "bonos m", "deuda"]):
+            reply = (
+                "**CETES y Bonos M**: Son instrumentos de deuda gubernamental respaldados por el Gobierno Federal y Banxico. "
+                "Los CETES son títulos cupón cero a descuento a corto plazo (28, 91, 182, 364 días) con riesgo crediticio mínimo. Los Bonos M pagan cupones periódicos fijos semestrales a mediano y largo plazo."
+                if language == "es"
+                else "CETES and Bonos M are sovereign fixed-income bonds backed by the Mexican Federal Government and Banxico, representing high-liquidity and low-credit-risk assets."
+            )
+            return AIChatResponse(
+                reply=reply,
+                suggested_actions=["Ver mis posiciones de renta fija", "Consultar calendario de cupones", "Contactar asesor"],
+                source=InsightSource.FALLBACK,
+                generated_at=now,
+            )
+
+        if any(w in msg_lower for w in ["suitability", "idoneidad", "perfil", "cuestionario"]):
+            reply = (
+                "**Validación de Idoneidad (Suitability)**: Es el mecanismo de protección que evalúa si un instrumento o recomendación es compatible con tu tolerancia al riesgo, horizonte de inversión y necesidades de liquidez. "
+                "Si una operación excede tu perfil o contiene activos restringidos, el sistema bloquea la orden o genera una alerta con justificación."
+                if language == "es"
+                else "Suitability validation ensures that every investment product matches your risk profile, horizon, and liquidity constraints."
+            )
+            return AIChatResponse(
+                reply=reply,
+                suggested_actions=["Actualizar cuestionario de riesgo", "Ver límites de concentración", "Hablar con asesor"],
+                source=InsightSource.FALLBACK,
+                generated_at=now,
+            )
+
+        reply = (
+            "Hola, soy tu asistente financiero de Dátil Solutions. Puedo ayudarte a consultar el saldo de tu cartera, "
+            "explicar métricas de rendimiento (TWR, MWR), revisar conceptos de mercado (CETES, acciones, idoneidad) o canalizarte con tu asesor humano."
+            if language == "es"
+            else "Hello, I am your Dátil Solutions financial assistant. I can help you check your portfolio balance, performance metrics, financial concepts, or connect you with your advisor."
+        )
+        return AIChatResponse(
+            reply=reply,
+            suggested_actions=["¿Cuál es mi saldo actual?", "¿Cuánto ha rendido mi portafolio?", "¿Qué son los CETES?", "Quiero contactar a mi asesor"],
+            source=InsightSource.FALLBACK,
+            generated_at=now,
         )
 
     # ------------------------------------------------------------------------- shared

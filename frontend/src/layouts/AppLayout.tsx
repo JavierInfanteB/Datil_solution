@@ -1,10 +1,44 @@
-import { useState } from "react";
-import { Outlet } from "react-router-dom";
+import { useState, useEffect, useRef } from "react";
+import { Outlet, useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import Sidebar from "../components/Sidebar";
+import AIChatDrawer from "../components/AIChatDrawer";
+import { useAuthStore } from "../store/auth";
+
+const INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes inactivity timeout (Requirement 1)
 
 export default function AppLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const clearSession = useAuthStore((s) => s.clearSession);
+  const user = useAuthStore((s) => s.user);
+  const navigate = useNavigate();
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+
+    function resetTimer() {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+      }
+      timerRef.current = setTimeout(() => {
+        clearSession();
+        navigate("/login?reason=inactivity");
+      }, INACTIVITY_TIMEOUT_MS);
+    }
+
+    const activityEvents = ["mousemove", "mousedown", "keydown", "touchstart", "scroll"];
+    activityEvents.forEach((evt) => window.addEventListener(evt, resetTimer));
+    resetTimer();
+
+    return () => {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+      }
+      activityEvents.forEach((evt) => window.removeEventListener(evt, resetTimer));
+    };
+  }, [user, clearSession, navigate]);
+
   return (
     <div className="flex min-h-screen">
       <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
@@ -14,6 +48,9 @@ export default function AppLayout() {
           <Outlet />
         </main>
       </div>
+
+      {/* Interactive AI Financial Assistant (Requirement 6) */}
+      <AIChatDrawer />
     </div>
   );
 }
