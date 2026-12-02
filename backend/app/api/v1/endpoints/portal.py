@@ -32,6 +32,7 @@ from app.schemas.portal import (
     TransactionRead,
     ValuationHistoryPoint,
 )
+from app.schemas.portfolios import PortfolioRead
 from app.services.risk_exposure import load_portfolio_context
 from app.services.risk_service import client_in_scope
 

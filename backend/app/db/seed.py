@@ -29,6 +29,7 @@ from app.core.security import MIN_PASSWORD_LENGTH, hash_password
 from app.db.session import AsyncSessionLocal, engine
 from app.models import (
     Account,
+    Alert,
     AssetClassCatalog,
     Client,
     Currency,
@@ -47,6 +48,9 @@ from app.models import (
 )
 from app.models.enums import (
     AccountType,
+    AlertSeverity,
+    AlertStatus,
+    AlertType,
     AssetClass,
     ClientSegment,
     KnowledgeLevel,
@@ -508,6 +512,22 @@ async def seed_demo(session: AsyncSession, as_of: date) -> None:
         )
     except Exception as exc:
         logger.warning(f"Seed risk evaluation skipped: {exc}")
+
+    exists_alert = (
+        await session.execute(select(Alert.id).where(Alert.portfolio_id == portfolio_id))
+    ).scalar_one_or_none()
+    if not exists_alert:
+        session.add(
+            Alert(
+                portfolio_id=portfolio_id,
+                alert_type=AlertType.CONCENTRATION_LIMIT,
+                severity=AlertSeverity.INFO,
+                title="Monitoreo Prudencial: Exposición en Renta Variable dentro de límites",
+                description="La asignación en Renta Variable de la cartera PF-001 (17.13%) se encuentra en estricto cumplimiento del límite prudencial (máx. 50.00%).",
+                status=AlertStatus.OPEN,
+            )
+        )
+        await session.commit()
 
     logger.info("Demo data seeded")
 
