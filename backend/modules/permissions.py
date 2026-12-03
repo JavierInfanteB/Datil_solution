@@ -25,6 +25,7 @@ MODULES = {
     "perfil": [],
     "rendimiento": ["valoracion", "periodo", "comparar"],
     "monitoreo": [],
+    "tablero": [],
     "operaciones": ["cargas", "conciliacion", "catalogos", "auditoria", "integraciones"],
 }
 # Modulos personales de un rol: solo ese rol los usa ("Mis clientes" es del consultor y la bandeja de
