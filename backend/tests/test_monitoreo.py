@@ -159,5 +159,56 @@ class SalidaTest(unittest.TestCase):
         self.assertEqual(orden, sorted(orden))
 
 
+class FronterasTest(unittest.TestCase):
+    """Valores exactos en los limites: cada comparacion y cada redondeo tiene una prueba que la fija."""
+
+    def alertas_de(self, regla, v, p=None, serie=None, eventos=()):
+        todas = monitoreo.evaluar(v, p, LIMITES, MATRIZ, serie or {}, HOY, AHORA, eventos=eventos)
+        return [a for a in todas if a["regla"] == regla]
+
+    def test_el_porcentaje_se_redondea_a_dos_decimales(self):
+        (a,) = self.alertas_de("CONCENTRACION_EMISOR", vista(accion("KO", 1), efectivo=2))
+        self.assertEqual(a["valor"], 33.33)
+
+    def test_el_doble_del_limite_exacto_es_critico(self):
+        (a,) = self.alertas_de("CONCENTRACION_EMISOR", vista(accion("KO", 300), efectivo=700))
+        self.assertEqual((a["valor"], a["prioridad"]), (30.0, "critica"))
+
+    def test_una_vez_y_media_el_limite_de_divisa_exacto_es_alta(self):
+        (a,) = self.alertas_de("LIMITE_DIVISA", vista(accion("AAPL", 375, "USD"), efectivo=625))
+        self.assertEqual((a["valor"], a["prioridad"]), (37.5, "alta"))
+
+    def test_la_serie_del_dia_de_hoy_cuenta_y_la_caida_exacta_alerta(self):
+        (a,) = self.alertas_de("CAIDA_MAXIMA", vista(efectivo=900), serie={HOY - timedelta(days=1): 1000})
+        self.assertEqual((a["valor"], a["prioridad"]), (-10.0, "alta"))
+        (b,) = self.alertas_de("CAIDA_MAXIMA", vista(efectivo=800), serie={HOY: 1000})
+        self.assertEqual((b["valor"], b["prioridad"]), (-20.0, "critica"))
+
+    def test_la_caida_se_redondea_y_funciona_con_patrimonios_menores_a_uno(self):
+        (a,) = self.alertas_de("CAIDA_MAXIMA", vista(efectivo=2), serie={HOY - timedelta(days=1): 3})
+        self.assertEqual(a["valor"], -33.33)
+        (b,) = self.alertas_de("CAIDA_MAXIMA", vista(efectivo=0.25), serie={HOY - timedelta(days=1): 0.5})
+        self.assertEqual(b["valor"], -50.0)
+
+    def test_un_patrimonio_menor_a_uno_pero_positivo_si_se_vigila(self):
+        self.assertEqual([a["regla"] for a in evaluar(vista(efectivo=0.5))], ["SIN_PERFIL"])
+
+    def test_el_texto_de_cada_evento_corporativo(self):
+        def evento(**campos):
+            return {"id": 1, "simbolo": "AAPL", "tipo": "accion", "evento": "otro", "fecha_ex": HOY + timedelta(days=2),
+                    "monto": None, "moneda": None, "factor": None, "nota": None, **campos}
+        v = vista(accion("AAPL", 100), efectivo=900)
+        (split,) = self.alertas_de("EVENTO_CORPORATIVO", v, eventos=[evento(evento="split", factor=4)])
+        self.assertIn("split 4:1", split["mensaje"])
+        self.assertEqual(split["prioridad"], "media")
+        (div,) = self.alertas_de("EVENTO_CORPORATIVO", v, eventos=[evento(evento="dividendo", monto="0.25", moneda="USD")])
+        self.assertIn("dividendo de 0.25 USD", div["mensaje"])
+        self.assertEqual(div["prioridad"], "baja")
+        (con_nota,) = self.alertas_de("EVENTO_CORPORATIVO", v, eventos=[evento(nota="Fusión con otra empresa")])
+        self.assertIn("Fusión con otra empresa", con_nota["mensaje"])
+        (sin_nota,) = self.alertas_de("EVENTO_CORPORATIVO", v, eventos=[evento(nota=None)])
+        self.assertIn("un evento corporativo", sin_nota["mensaje"])
+
+
 if __name__ == "__main__":
     unittest.main()

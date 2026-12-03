@@ -160,5 +160,12 @@ class Exportacion(unittest.TestCase):
         self.assertEqual(registro["motivos"], "ALERTAS_CRITICAS")
 
 
+class OrdenFronteraTest(unittest.TestCase):
+    def test_un_patrimonio_ausente_va_despues_de_uno_positivo_aunque_sea_menor_a_uno(self):
+        rojo = tablero.SEMAFOROS[0]
+        filas = [{"semaforo": rojo, "patrimonio_mxn": None, "usuario": "a"}, {"semaforo": rojo, "patrimonio_mxn": 0.5, "usuario": "b"}]
+        self.assertEqual([f["usuario"] for f in tablero.ordenar(filas)], ["b", "a"])
+
+
 if __name__ == "__main__":
     unittest.main()
