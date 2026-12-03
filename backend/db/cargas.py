@@ -1,0 +1,151 @@
+"""Cargas de datos en PostgreSQL (RF-02): comprobar contra la base, aplicar todo o nada y dejar el registro de la carga.
+
+`preparar_*` solo lee: devuelve los errores que solo la base puede ver (la serie o el cliente no existen, el saldo no
+alcanza, el dato ya estaba con otro valor) y las filas que de verdad hay que escribir; lo que ya estaba igual se descarta
+como duplicado. `aplicar_*` escribe y se llama dentro de una transaccion junto con `registrar`.
+"""
+from decimal import Decimal
+
+from psycopg.types.json import Jsonb
+
+from db import connection as c
+
+SIETE_DECIMALES = Decimal("0.0000001")
+
+
+def _error(fila, campo, mensaje):
+    return {"fila": fila, "campo": campo, "mensaje": mensaje}
+
+
+# --------------------------------------------------------------------------------- registro
+
+CARGA_SQL = (
+    "SELECT k.id, k.tipo, k.formato, k.nombre_archivo, k.estado, k.filas_total, k.filas_aceptadas, k.filas_duplicadas,"
+    " k.errores_total, k.creado_en, u.usuario AS enviado_por{errores} FROM cargas k LEFT JOIN usuarios u ON u.id = k.enviado_por")
+
+
+def carga_procesada(tipo, hash_contenido):
+    return c.fetch_one(CARGA_SQL.format(errores=", k.errores") + " WHERE k.tipo = %s AND k.hash_contenido = %s AND k.estado = 'procesada'",
+                       (tipo, hash_contenido))
+
+
+def registrar(tipo, formato, nombre_archivo, hash_contenido, estado, lectura_total, aceptadas, duplicadas, errores, errores_total, enviado_por):
+    return c.fetch_one(
+        "INSERT INTO cargas (tipo, formato, nombre_archivo, hash_contenido, estado, filas_total, filas_aceptadas, filas_duplicadas,"
+        " errores_total, errores, enviado_por) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+        (tipo, formato, nombre_archivo, hash_contenido, estado, lectura_total, aceptadas, duplicadas, errores_total,
+         Jsonb(errores), enviado_por))["id"]
+
+
+def leer_carga(carga_id):
+    return c.fetch_one(CARGA_SQL.format(errores=", k.errores") + " WHERE k.id = %s", (carga_id,))
+
+
+def listar_cargas(limite=100):
+    return c.fetch_all(CARGA_SQL.format(errores="") + " ORDER BY k.creado_en DESC, k.id DESC LIMIT %s", (limite,))
+
+
+# --------------------------------------------------------------------------------- precios
+
+
+def preparar_precios(filas):
+    series = {(s["fuente"], s["codigo"]): s["id"] for s in c.fetch_all("SELECT id, fuente, codigo FROM series_mercado")}
+    errores, candidatas = [], []
+    for numero, fila in filas:
+        serie_id = series.get((fila["fuente"], fila["codigo"]))
+        if serie_id is None:
+            errores.append(_error(numero, "codigo", f"La serie {fila['fuente']}/{fila['codigo']} no está registrada"))
+        else:
+            candidatas.append((numero, serie_id, fila["fecha"], fila["valor"].quantize(SIETE_DECIMALES)))
+    existentes = {}
+    if candidatas:
+        existentes = {(e["serie_id"], e["fecha"]): e["valor"] for e in c.fetch_all(
+            "SELECT d.serie_id, d.fecha, d.valor FROM datos_mercado d JOIN unnest(%s::int[], %s::date[]) AS k(serie_id, fecha)"
+            " USING (serie_id, fecha)", ([x[1] for x in candidatas], [x[2] for x in candidatas]))}
+    nuevas = []
+    for numero, serie_id, fecha, valor in candidatas:
+        previo = existentes.get((serie_id, fecha))
+        if previo is None:
+            nuevas.append({"serie_id": serie_id, "fecha": fecha, "valor": valor})
+        elif previo != valor:
+            errores.append(_error(numero, "valor", f"Ya existe un dato distinto para esa fecha ({previo}); no se sobrescribe"))
+    return errores, nuevas
+
+
+def aplicar_precios(nuevas, carga_id, enviado_por):
+    return sum(c.execute("INSERT INTO datos_mercado (serie_id, fecha, valor) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+                         (n["serie_id"], n["fecha"], n["valor"])) for n in nuevas)
+
+
+# ----------------------------------------------------------------------------- movimientos
+
+
+def _clientes(nombres):
+    return {u["usuario"]: u for u in c.fetch_all(
+        "SELECT id, usuario, efectivo_mxn FROM usuarios WHERE rol = 'usuario' AND usuario = ANY(%s)", (list(nombres),))}
+
+
+def preparar_movimientos(filas):
+    clientes = _clientes({f["usuario"] for _, f in filas})
+    errores = [_error(n, "usuario", f"El cliente {f['usuario']} no existe") for n, f in filas if f["usuario"] not in clientes]
+    validas = [(n, f) for n, f in filas if f["usuario"] in clientes]
+    previos = {(m["usuario_id"], m["fecha_hora"], m["tipo"], m["monto"]) for m in c.fetch_all(
+        "SELECT usuario_id, fecha_hora, tipo, abs(monto_mxn) AS monto FROM movimientos_efectivo"
+        " WHERE tipo IN ('deposito', 'retiro') AND usuario_id = ANY(%s)", ([clientes[f["usuario"]]["id"] for _, f in validas],))}
+    nuevas, neto, primer_retiro = [], {}, {}
+    for numero, f in validas:
+        usuario_id = clientes[f["usuario"]]["id"]
+        if (usuario_id, f["fecha_hora"], f["tipo"], f["monto_mxn"]) in previos:
+            continue
+        nuevas.append({"usuario_id": usuario_id, "fecha_hora": f["fecha_hora"], "tipo": f["tipo"], "monto_mxn": f["monto_mxn"],
+                       "nota": f.get("nota")})
+        neto[f["usuario"]] = neto.get(f["usuario"], Decimal(0)) + (f["monto_mxn"] if f["tipo"] == "deposito" else -f["monto_mxn"])
+        if f["tipo"] == "retiro":
+            primer_retiro.setdefault(f["usuario"], numero)
+    for usuario, delta in neto.items():
+        saldo = clientes[usuario]["efectivo_mxn"]
+        if saldo + delta < 0:
+            errores.append(_error(primer_retiro[usuario], "monto_mxn",
+                                  f"El saldo de {usuario} no alcanza: tiene {saldo} y el neto de la carga es {delta}"))
+    return errores, nuevas
+
+
+def aplicar_movimientos(nuevas, carga_id, enviado_por):
+    # Depositos primero: un retiro no debe fallar porque en el archivo aparezca antes que el deposito que lo respalda.
+    for m in sorted(nuevas, key=lambda m: (m["tipo"] != "deposito", m["fecha_hora"])):
+        c.execute(
+            "INSERT INTO movimientos_efectivo (usuario_id, fecha_hora, tipo, monto_mxn, hecho_por, nota) VALUES (%s, %s, %s, %s, %s, %s)",
+            (m["usuario_id"], m["fecha_hora"], m["tipo"], m["monto_mxn"] if m["tipo"] == "deposito" else -m["monto_mxn"], enviado_por, m["nota"]))
+    return len(nuevas)
+
+
+# ------------------------------------------------------------------------------ posiciones
+
+
+def preparar_posiciones(filas):
+    clientes = _clientes({f["usuario"] for _, f in filas})
+    acciones = {r["simbolo"] for r in c.fetch_all("SELECT simbolo FROM acciones_catalogo")}
+    bonos = {r["simbolo"] for r in c.fetch_all("SELECT simbolo FROM instrumentos")}
+    conocidos = {"accion": acciones, "bono": bonos}
+    errores, nuevas = [], []
+    for numero, f in filas:
+        if f["usuario"] not in clientes:
+            errores.append(_error(numero, "usuario", f"El cliente {f['usuario']} no existe"))
+        elif f["simbolo"] not in conocidos[f["tipo"]]:
+            errores.append(_error(numero, "simbolo", f"El símbolo {f['simbolo']} no está registrado como {f['tipo']}"))
+        else:
+            nuevas.append({**f, "usuario_id": clientes[f["usuario"]]["id"]})
+    return errores, nuevas
+
+
+def aplicar_posiciones(nuevas, carga_id, enviado_por):
+    for p in nuevas:
+        c.execute(
+            "INSERT INTO posiciones_externas (carga_id, usuario_id, simbolo, tipo, cantidad, fecha_corte, costo_mxn)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (carga_id, p["usuario_id"], p["simbolo"], p["tipo"], p["cantidad"], p["fecha_corte"], p.get("costo_mxn")))
+    return len(nuevas)
+
+
+PREPARAR = {"precios": preparar_precios, "movimientos": preparar_movimientos, "posiciones": preparar_posiciones}
+APLICAR = {"precios": aplicar_precios, "movimientos": aplicar_movimientos, "posiciones": aplicar_posiciones}
