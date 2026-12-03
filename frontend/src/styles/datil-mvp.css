@@ -60,3 +60,9 @@
 
 .datil-hash { font-family: ui-monospace, Consolas, monospace; font-size: 0.78rem; word-break: break-all; }
 .datil-json { width: 100%; font-family: ui-monospace, Consolas, monospace; font-size: 0.82rem; }
+
+/* Semaforo del tablero: el color nunca va solo, siempre con su palabra. */
+.datil-semaforo { display: inline-block; padding: 0.1rem 0.55rem; border-radius: 999px; font-weight: 600; font-size: 0.85rem; }
+.datil-semaforo-rojo { color: var(--datil-down); background: color-mix(in srgb, var(--datil-down) 18%, transparent); }
+.datil-semaforo-amarillo { color: var(--datil-accent-text); background: color-mix(in srgb, var(--datil-accent) 22%, transparent); }
+.datil-semaforo-verde { color: var(--datil-up); background: color-mix(in srgb, var(--datil-up) 18%, transparent); }

@@ -13,6 +13,7 @@ const Perfil = lazy(() => import("./Perfil"));
 const Rendimiento = lazy(() => import("./Rendimiento"));
 const Monitoreo = lazy(() => import("./Monitoreo"));
 const Operaciones = lazy(() => import("./Operaciones"));
+const Tablero = lazy(() => import("./Tablero"));
 
 // Catalogo de modulos instalados en el index. Agregar uno nuevo = una entrada
 // aqui + su blueprint en el backend + su id (y secciones) en MODULES de
@@ -21,6 +22,7 @@ const Operaciones = lazy(() => import("./Operaciones"));
 // como prop `section`. El index nunca decide "quien ve que": solo filtra este
 // catalogo contra los permisos que devuelve /api/permissions/me.
 export const MODULE_REGISTRY = [
+  { id: "tablero", name: "Tablero", Component: Tablero, order: 0 },
   { id: "portfolio", name: "Mi Cartera", Component: Portfolio, order: 1 },
   {
     id: "trading",
