@@ -83,18 +83,22 @@ def viewed_username():
 
     target = request.args.get("client") or (request.get_json(silent=True) or {}).get("client")
     if user["role"] == "consultor":
-        if not has_permission(user, "consultor"):
-            audit.record_denied(f"falta el permiso consultor en {request.path}")
-            return None, (jsonify({"error": "Permiso denegado"}), 403)
-        if not any(c["username"] == target for c in clients_of(user["username"])):
-            audit.record_denied(f"cliente no asignado ({target}) en {request.path}")
-            return None, (jsonify({"error": "Ese cliente no está asignado a tu cartera"}), 403)
-        return target, None
+        return _cartera_de_consultor(user, target)
 
     client = find_user(username=target) if target else None
     if client is None or client["role"] != "usuario":
         return None, (jsonify({"error": "El administrador opera solo en nombre de un cliente"}), 403)
     return client["username"], None
+
+
+def _cartera_de_consultor(user, target):
+    if not has_permission(user, "consultor"):
+        audit.record_denied(f"falta el permiso consultor en {request.path}")
+        return None, (jsonify({"error": "Permiso denegado"}), 403)
+    if not any(c["username"] == target for c in clients_of(user["username"])):
+        audit.record_denied(f"cliente no asignado ({target}) en {request.path}")
+        return None, (jsonify({"error": "Ese cliente no está asignado a tu cartera"}), 403)
+    return target, None
 
 
 def require_role(*roles):

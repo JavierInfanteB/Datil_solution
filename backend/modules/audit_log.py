@@ -21,11 +21,7 @@ MAX_EXPORTACION = 50000
 FORMATOS = {"csv": "text/csv; charset=utf-8", "json": "application/json"}
 
 
-def _filtros():
-    """(origen, filtros): ValueError con el mensaje si algo no es valido."""
-    origen = request.args.get("source", "changes")
-    if origen not in repo.ORIGENES:
-        raise ValueError(f"source debe ser uno de: {', '.join(repo.ORIGENES)}")
+def _filtros_de_fecha():
     filtros = {}
     for parametro, campo in (("from", "desde"), ("to", "hasta")):
         if request.args.get(parametro):
@@ -33,6 +29,13 @@ def _filtros():
                 filtros[campo] = date.fromisoformat(request.args[parametro])
             except ValueError:
                 raise ValueError(f"{parametro} debe ser AAAA-MM-DD") from None
+    if filtros.get("desde") and filtros.get("hasta") and filtros["hasta"] < filtros["desde"]:
+        raise ValueError("to no puede ser anterior a from")
+    return filtros
+
+
+def _filtros_de_texto():
+    filtros = {}
     for parametro, campo in (("action", "accion"), ("user", "usuario"), ("client", "cliente")):
         if request.args.get(parametro):
             if len(request.args[parametro]) > 50:
@@ -42,9 +45,15 @@ def _filtros():
         if request.args["result"] not in ("exito", "error"):
             raise ValueError("result debe ser exito o error")
         filtros["resultado"] = request.args["result"]
-    if filtros.get("desde") and filtros.get("hasta") and filtros["hasta"] < filtros["desde"]:
-        raise ValueError("to no puede ser anterior a from")
-    return origen, filtros
+    return filtros
+
+
+def _filtros():
+    """(origen, filtros): ValueError con el mensaje si algo no es valido."""
+    origen = request.args.get("source", "changes")
+    if origen not in repo.ORIGENES:
+        raise ValueError(f"source debe ser uno de: {', '.join(repo.ORIGENES)}")
+    return origen, {**_filtros_de_fecha(), **_filtros_de_texto()}
 
 
 def _entero(nombre, defecto, minimo, maximo):

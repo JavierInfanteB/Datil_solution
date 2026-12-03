@@ -44,10 +44,8 @@ def _porcentaje(parametros, campo, minimo, maximo):
     return []
 
 
-def _integraciones(p):
-    if not isinstance(p, dict) or set(p) != {"ventana_horas", "tasa_fallas_degradada_pct", "tasa_fallas_caida_pct"}:
-        return ["integraciones debe traer ventana_horas, tasa_fallas_degradada_pct y tasa_fallas_caida_pct"]
-    fallos = [] if _entero_positivo(p["ventana_horas"]) and p["ventana_horas"] <= 720 else ["integraciones.ventana_horas debe ser de 1 a 720 horas"]
+def _umbrales_integracion(p):
+    fallos = []
     for campo in ("tasa_fallas_degradada_pct", "tasa_fallas_caida_pct"):
         if isinstance(p[campo], bool) or not isinstance(p[campo], (int, float)) or not 0 < p[campo] <= 100:
             fallos.append(f"integraciones.{campo} debe ser un porcentaje mayor que 0 y hasta 100")
@@ -56,20 +54,28 @@ def _integraciones(p):
     return fallos
 
 
-def _limites(p):
-    fallos = [f for campo in ("emisor_pct", "sector_pct", "divisa_extranjera_pct") for f in _porcentaje(p, campo, 0, 100)]
-    fallos += _porcentaje(p, "caida_maxima_pct", -100, 0)
+def _integraciones(p):
+    if not isinstance(p, dict) or set(p) != {"ventana_horas", "tasa_fallas_degradada_pct", "tasa_fallas_caida_pct"}:
+        return ["integraciones debe traer ventana_horas, tasa_fallas_degradada_pct y tasa_fallas_caida_pct"]
+    ventana = [] if _entero_positivo(p["ventana_horas"]) and p["ventana_horas"] <= 720 else ["integraciones.ventana_horas debe ser de 1 a 720 horas"]
+    return ventana + _umbrales_integracion(p)
+
+
+def _plazos(p):
+    fallos = []
     dias = p.get("avisos_vencimiento_dias")
     if not isinstance(dias, list) or not dias or not all(_entero_positivo(d) for d in dias) or len(set(dias)) != len(dias):
         fallos.append("avisos_vencimiento_dias debe ser una lista no vacía de días enteros positivos sin repetir")
     sla = p.get("sla_horas")
     if not isinstance(sla, dict) or set(sla) != set(PRIORIDADES) or not all(_entero_positivo(h) for h in sla.values()):
         fallos.append(f"sla_horas debe traer horas enteras positivas para: {', '.join(PRIORIDADES)}")
-    else:
-        horas = [sla[pr] for pr in PRIORIDADES]
-        if horas != sorted(horas):
-            fallos.append("sla_horas: una prioridad más alta (critica) no puede tener más plazo que una menor")
-    fallos += _integraciones(p.get("integraciones"))
+    elif [sla[pr] for pr in PRIORIDADES] != sorted(sla[pr] for pr in PRIORIDADES):
+        fallos.append("sla_horas: una prioridad más alta (critica) no puede tener más plazo que una menor")
+    return fallos
+
+
+def _avisos(p):
+    fallos = []
     if "eventos_dias" in p and not _entero_positivo(p["eventos_dias"]):
         fallos.append("eventos_dias debe ser un número entero de días positivo")
     avisar = p.get("notificar_prioridades")
@@ -78,30 +84,45 @@ def _limites(p):
     return fallos
 
 
-def _idoneidad(p):
+def _limites(p):
+    fallos = [f for campo in ("emisor_pct", "sector_pct", "divisa_extranjera_pct") for f in _porcentaje(p, campo, 0, 100)]
+    fallos += _porcentaje(p, "caida_maxima_pct", -100, 0)
+    return fallos + _plazos(p) + _integraciones(p.get("integraciones")) + _avisos(p)
+
+
+def _fila_de_matriz(categoria, fila):
+    nivel, renta = (fila.get("nivel_maximo"), fila.get("renta_variable_max_pct")) if isinstance(fila, dict) else (None, None)
     fallos = []
-    if not isinstance(p.get("exigir_perfil"), bool):
-        fallos.append("exigir_perfil debe ser verdadero o falso")
-    matriz = p.get("matriz")
-    if not isinstance(matriz, dict) or set(matriz) != set(CATEGORIAS):
-        return fallos + [f"matriz debe traer las categorías: {', '.join(CATEGORIAS)}"]
-    for categoria in CATEGORIAS:
-        fila = matriz[categoria]
-        nivel, renta = (fila.get("nivel_maximo"), fila.get("renta_variable_max_pct")) if isinstance(fila, dict) else (None, None)
-        if not (isinstance(nivel, int) and not isinstance(nivel, bool) and 1 <= nivel <= 5):
-            fallos.append(f"matriz.{categoria}.nivel_maximo debe ser un entero de 1 a 5")
-        if not (_numero(renta) and 0 <= renta <= 100):
-            fallos.append(f"matriz.{categoria}.renta_variable_max_pct debe estar entre 0 y 100")
-    if not fallos:
-        niveles = [matriz[c]["nivel_maximo"] for c in CATEGORIAS]
-        rentas = [matriz[c]["renta_variable_max_pct"] for c in CATEGORIAS]
-        if niveles != sorted(niveles) or rentas != sorted(rentas):
-            fallos.append("matriz: un perfil menos agresivo no puede admitir más riesgo ni más renta variable que uno más agresivo")
-    niveles_riesgo = p.get("nivel_riesgo")
-    if not isinstance(niveles_riesgo, dict) or set(niveles_riesgo) != set(CLAVES_NIVEL) or \
-            not all(isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 5 for v in niveles_riesgo.values()):
-        fallos.append(f"nivel_riesgo debe traer un entero de 1 a 5 para: {', '.join(CLAVES_NIVEL)}")
+    if not (isinstance(nivel, int) and not isinstance(nivel, bool) and 1 <= nivel <= 5):
+        fallos.append(f"matriz.{categoria}.nivel_maximo debe ser un entero de 1 a 5")
+    if not (_numero(renta) and 0 <= renta <= 100):
+        fallos.append(f"matriz.{categoria}.renta_variable_max_pct debe estar entre 0 y 100")
     return fallos
+
+
+def _matriz(matriz):
+    if not isinstance(matriz, dict) or set(matriz) != set(CATEGORIAS):
+        return [f"matriz debe traer las categorías: {', '.join(CATEGORIAS)}"]
+    fallos = [f for categoria in CATEGORIAS for f in _fila_de_matriz(categoria, matriz[categoria])]
+    if fallos:
+        return fallos
+    niveles = [matriz[c]["nivel_maximo"] for c in CATEGORIAS]
+    rentas = [matriz[c]["renta_variable_max_pct"] for c in CATEGORIAS]
+    if niveles != sorted(niveles) or rentas != sorted(rentas):
+        return ["matriz: un perfil menos agresivo no puede admitir más riesgo ni más renta variable que uno más agresivo"]
+    return []
+
+
+def _nivel_riesgo(niveles):
+    if not isinstance(niveles, dict) or set(niveles) != set(CLAVES_NIVEL) or \
+            not all(isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 5 for v in niveles.values()):
+        return [f"nivel_riesgo debe traer un entero de 1 a 5 para: {', '.join(CLAVES_NIVEL)}"]
+    return []
+
+
+def _idoneidad(p):
+    exigir = [] if isinstance(p.get("exigir_perfil"), bool) else ["exigir_perfil debe ser verdadero o falso"]
+    return exigir + _matriz(p.get("matriz")) + _nivel_riesgo(p.get("nivel_riesgo"))
 
 
 def _valoracion(p):
