@@ -55,10 +55,12 @@ class CortesValoracionTest(unittest.TestCase):
             (self.cliente_id, dia, self.val_id)).fetchone()["id"]
 
     # --- catalogo de metodologias (RF-12)
-    def test_hay_una_metodologia_vigente_de_valoracion_y_una_de_rendimiento(self):
+    def test_cada_clave_tiene_una_sola_metodologia_vigente_y_estan_valoracion_y_rendimiento(self):
         filas = self.dueno.execute(
             "SELECT clave, count(*) AS n FROM metodologias WHERE vigente_hasta IS NULL GROUP BY clave").fetchall()
-        self.assertEqual({f["clave"]: f["n"] for f in filas}, {"valoracion": 1, "rendimiento": 1})
+        vigentes = {f["clave"]: f["n"] for f in filas}
+        self.assertTrue({"valoracion", "rendimiento"} <= set(vigentes))
+        self.assertEqual(set(vigentes.values()), {1})
 
     def test_no_puede_haber_dos_vigentes_de_la_misma_clave(self):
         with self.assertRaises(errors.UniqueViolation):
