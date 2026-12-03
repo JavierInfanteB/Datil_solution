@@ -7,6 +7,7 @@ import DashboardPage from "./pages/DashboardPage";
 import "./styles/datil-theme.css";
 import "./styles/estilo-gbm.css";
 import "./styles/chat.css";
+import "./styles/datil-mvp.css";
 
 // La key hace que la conversación empiece de cero al iniciar o cerrar sesión (cambia el tema del asistente).
 function Chat() {
