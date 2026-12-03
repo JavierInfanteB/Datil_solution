@@ -93,6 +93,7 @@ export const MODULE_REGISTRY = [
       { id: "conciliacion", name: "Conciliación" },
       { id: "catalogos", name: "Catálogos" },
       { id: "auditoria", name: "Auditoría" },
+      { id: "integraciones", name: "Integraciones" },
     ],
   },
 ];

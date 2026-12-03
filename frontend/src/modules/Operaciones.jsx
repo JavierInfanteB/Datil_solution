@@ -359,6 +359,70 @@ function Catalogos() {
   );
 }
 
+// ------------------------------------------------------------------------------------------------- integraciones
+
+const ESTADO_FUENTE = { sin_datos: "Sin llamadas", operativa: "Operativa", degradada: "Degradada", caida: "Caída" };
+const FUENTE = { banxico: "Banxico (tasas)", yahoo: "Yahoo Finance (precios)" };
+const CLASE_FUENTE = { operativa: "datil-up", degradada: "datil-prio datil-prio-media", caida: "datil-prio datil-prio-critica" };
+
+function Integraciones() {
+  const [datos, setDatos] = useState(null);
+  const [error, setError] = useState("");
+  const cargar = () =>
+    apiClient
+      .get("/api/integrations/status")
+      .then(({ data }) => setDatos(data))
+      .catch((err) => setError(apiError(err, "No se pudo consultar el estado de las integraciones.")));
+  useEffect(() => {
+    cargar();
+  }, []);
+
+  return (
+    <section className="datil-card">
+      <h2>Estado de las integraciones</h2>
+      <p className="datil-period-tag">
+        Cada consulta a Banxico y a Yahoo Finance se reintenta una vez si falla por algo pasajero (red, servicio saturado) y queda registrada. El estado sale de la tasa de fallas de las últimas {datos?.ventana_horas ?? 24} horas, con los umbrales de la metodología de límites {datos?.metodologia ?? ""}.
+      </p>
+      <div className="datil-actions"><button className="datil-btn datil-btn-secondary" onClick={cargar}>Actualizar</button></div>
+      {error && <p className="datil-error" role="alert">{error}</p>}
+      {datos && (
+        <>
+          <div className="datil-table-wrap" tabIndex={0}>
+            <table className="datil-table">
+              <thead><tr><th>Fuente</th><th>Estado</th><th className="datil-col-num">Llamadas</th><th className="datil-col-num">Fallidas</th><th className="datil-col-num">% de fallas</th><th className="datil-col-num">Con reintento</th><th className="datil-col-num">Latencia prom. (ms)</th><th>Última exitosa</th></tr></thead>
+              <tbody>
+                {datos.fuentes.map((f) => (
+                  <tr key={f.fuente}>
+                    <td>{FUENTE[f.fuente] ?? f.fuente}</td>
+                    <td><span className={CLASE_FUENTE[f.estado]}>{ESTADO_FUENTE[f.estado] ?? f.estado}</span></td>
+                    <td className="datil-col-num">{f.llamadas}</td><td className="datil-col-num">{f.fallidas}</td>
+                    <td className="datil-col-num">{f.tasa_fallas_pct == null ? "N/D" : `${f.tasa_fallas_pct}%`}</td>
+                    <td className="datil-col-num">{f.con_reintento}</td><td className="datil-col-num">{f.latencia_prom_ms ?? "N/D"}</td>
+                    <td>{f.ultima_exitosa ? formatDateTime(f.ultima_exitosa) : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <h3>Últimas fallas</h3>
+          {datos.fallas.length === 0 ? <p>No hubo fallas en la ventana.</p> : (
+            <div className="datil-table-wrap" tabIndex={0}>
+              <table className="datil-table">
+                <thead><tr><th>Fecha</th><th>Fuente</th><th>Operación</th><th className="datil-col-num">Intentos</th><th>Error</th></tr></thead>
+                <tbody>
+                  {datos.fallas.map((x, i) => (
+                    <tr key={i}><td>{formatDateTime(x.creado_en)}</td><td>{FUENTE[x.fuente] ?? x.fuente}</td><td>{x.operacion}</td><td className="datil-col-num">{x.intentos}</td><td>{x.error}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 // ------------------------------------------------------------------------------------------------- auditoría
 
 const POR_PAGINA = 25;
@@ -484,6 +548,7 @@ export default function Operaciones({ section }) {
     case "conciliacion": return <Conciliacion />;
     case "catalogos": return <Catalogos />;
     case "auditoria": return <Auditoria />;
+    case "integraciones": return <Integraciones />;
     default: return <Cargas />;
   }
 }
