@@ -1,8 +1,9 @@
 """Lectura y validacion de cargas (utils/ingesta): CSV y JSON, fila por fila, todos los errores a la vez y hash del contenido."""
+import json
 import os
 import sys
 import unittest
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -175,6 +176,103 @@ class ErroresTest(unittest.TestCase):
     def test_tipo_de_carga_desconocido(self):
         with self.assertRaises(ValueError):
             ingesta.validar("pedidos", [], AHORA)
+
+
+BASES = {
+    "precios": {"fuente": "banxico", "codigo": "SF1", "fecha": "2026-12-01", "valor": "10.5"},
+    "movimientos": {"usuario": "beto", "fecha_hora": "2026-12-01T10:00:00", "tipo": "deposito", "monto_mxn": "100.50", "nota": "ok"},
+    "posiciones": {"usuario": "beto", "simbolo": "KO", "tipo": "accion", "cantidad": "1.5", "fecha_corte": "2026-12-01", "costo_mxn": "10.50"},
+    "eventos": {"simbolo": "AAPL", "tipo": "accion", "evento": "dividendo", "fecha_ex": "2026-12-10", "monto": "0.25", "moneda": "USD",
+                "factor": "2", "nota": "n"},
+}
+
+
+def validar_uno(clase, /, **cambios):
+    """(fila normalizada o None, errores) de la fila base del tipo con esos cambios; un valor None quita el campo."""
+    cruda = {k: v for k, v in {**BASES[clase], **cambios}.items() if v is not None}
+    validas, errores = ingesta.validar(clase, [(2, cruda)], AHORA)
+    return (validas[0][1] if validas else None), errores
+
+
+class EsquemasFronterasTest(unittest.TestCase):
+    def test_las_filas_base_son_validas(self):
+        for tipo in BASES:
+            self.assertEqual(validar_uno(tipo)[1], [], tipo)
+
+    def test_cada_campo_obligatorio_se_exige_y_cada_opcional_no(self):
+        obligatorios = {"precios": {"fuente", "codigo", "fecha", "valor"}, "movimientos": {"usuario", "fecha_hora", "tipo", "monto_mxn"},
+                        "posiciones": {"usuario", "simbolo", "tipo", "cantidad", "fecha_corte"}, "eventos": {"simbolo", "tipo", "evento", "fecha_ex"}}
+        for tipo, base in BASES.items():
+            self.assertEqual(set(base), set(ingesta.ESQUEMAS[tipo]["campos"]), tipo)
+            for campo in base:
+                _, errores = validar_uno(tipo, **{campo: None})
+                faltan = [e for e in errores if e["campo"] == campo and e["mensaje"] == "Campo obligatorio"]
+                self.assertEqual(bool(faltan), campo in obligatorios[tipo], f"{tipo}.{campo}")
+
+    def test_los_textos_aceptan_su_maximo_y_rechazan_uno_mas(self):
+        for tipo, campo, maximo in (("precios", "codigo", 30), ("movimientos", "usuario", 50), ("movimientos", "nota", 200),
+                                    ("posiciones", "usuario", 50), ("posiciones", "simbolo", 20), ("eventos", "simbolo", 20),
+                                    ("eventos", "nota", 200)):
+            self.assertEqual(validar_uno(tipo, **{campo: "x" * maximo})[1], [], f"{tipo}.{campo}")
+            self.assertTrue(validar_uno(tipo, **{campo: "x" * (maximo + 1)})[1], f"{tipo}.{campo}")
+            self.assertTrue(validar_uno(tipo, **{campo: "   "})[1], f"{tipo}.{campo} en blanco")
+
+    def test_el_texto_conserva_mayusculas_salvo_el_simbolo(self):
+        self.assertEqual(validar_uno("precios", codigo="sfAb")[0]["codigo"], "sfAb")
+        self.assertEqual(validar_uno("posiciones", usuario="Beto", simbolo="ko")[0]["usuario"], "Beto")
+        self.assertEqual(validar_uno("posiciones", simbolo="ko")[0]["simbolo"], "KO")
+        self.assertEqual(validar_uno("eventos", simbolo="aapl")[0]["simbolo"], "AAPL")
+
+    def test_los_decimales_y_limites_numericos(self):
+        casos = [("posiciones", "cantidad", "1.123456", "1.1234567"), ("posiciones", "costo_mxn", "1.12", "1.123"),
+                 ("movimientos", "monto_mxn", "100.5", "100.505"), ("eventos", "monto", "0.123456", "0.1234567"),
+                 ("eventos", "factor", "999.999999", "1000"), ("eventos", "factor", "1.123456", "1.1234567")]
+        for tipo, campo, bueno, malo in casos:
+            self.assertEqual(validar_uno(tipo, **{campo: bueno})[1], [], f"{tipo}.{campo}={bueno}")
+            self.assertTrue(validar_uno(tipo, **{campo: malo})[1], f"{tipo}.{campo}={malo}")
+        self.assertEqual(validar_uno("posiciones", cantidad="0", costo_mxn="0")[1], [])
+        self.assertTrue(validar_uno("posiciones", cantidad="-1")[1])
+        self.assertTrue(validar_uno("precios", valor="0")[1])
+        self.assertTrue(validar_uno("eventos", factor="0")[1])
+        self.assertTrue(validar_uno("eventos", monto="-1")[1])
+        self.assertTrue(validar_uno("movimientos", monto_mxn="0")[1])
+
+    def test_la_fecha_de_hoy_vale_y_la_de_manana_no(self):
+        self.assertEqual(validar_uno("precios", fecha="2026-12-03")[1], [])
+        self.assertTrue(validar_uno("precios", fecha="2026-12-04")[1])
+        self.assertEqual(validar_uno("movimientos", fecha_hora="2026-12-03T12:00:00")[1], [])
+        self.assertTrue(validar_uno("movimientos", fecha_hora="2026-12-03T12:00:01")[1])
+
+    def test_la_fecha_ex_acepta_un_anio_adelante_y_cinco_atras_exactos(self):
+        hoy = AHORA.date()
+        for dias, valida in ((365, True), (366, False), (-5 * 365, True), (-5 * 365 - 1, False)):
+            fecha = (hoy + timedelta(days=dias)).isoformat()
+            self.assertEqual(validar_uno("eventos", fecha_ex=fecha)[1] == [], valida, f"{dias} dias")
+
+
+class LimitesDeArchivoTest(unittest.TestCase):
+    def test_exactamente_el_maximo_de_filas_se_acepta_y_una_mas_no(self):
+        for formato, hacer in (("csv", lambda n: "usuario\n" + "beto\n" * n), ("json", lambda n: json.dumps([{"usuario": "beto"}] * n))):
+            ok = ingesta.leer(hacer(ingesta.MAX_FILAS).encode(), formato)
+            self.assertEqual((ok["errores"], ok["total"]), ([], ingesta.MAX_FILAS), formato)
+            de_mas = ingesta.leer(hacer(ingesta.MAX_FILAS + 1).encode(), formato)
+            self.assertEqual([(e["fila"], "excede" in e["mensaje"]) for e in de_mas["errores"]], [(0, True)], formato)
+
+    def test_un_csv_mal_formado_da_un_solo_error_y_un_json_invalido_no_cuenta_filas(self):
+        r = ingesta.leer(("usuario\n" + "a" * 200000 + "\n").encode(), "csv")
+        self.assertEqual(len(r["errores"]), 1)
+        self.assertIn("mal formado", r["errores"][0]["mensaje"])
+        invalido = ingesta.leer(b"{no es json", "json")
+        self.assertEqual((invalido["total"], len(invalido["errores"])), (0, 1))
+
+    def test_el_json_descarta_los_valores_nulos_y_vacios_pero_no_los_demas(self):
+        r = ingesta.leer(json.dumps([{"a": None, "b": "", "c": "x", "d": 0}]).encode(), "json")
+        self.assertEqual(r["filas"], [(1, {"c": "x", "d": 0})])
+
+    def test_los_errores_guardados_se_recortan_al_maximo_y_el_mensaje_tambien(self):
+        guardados, total = ingesta.recortar_errores([{"x": i} for i in range(ingesta.MAX_ERRORES + 1)])
+        self.assertEqual((len(guardados), total), (ingesta.MAX_ERRORES, ingesta.MAX_ERRORES + 1))
+        self.assertEqual(len(ingesta._error(1, "c", "m" * 1000)["mensaje"]), ingesta.MAX_MENSAJE)
 
 
 if __name__ == "__main__":
