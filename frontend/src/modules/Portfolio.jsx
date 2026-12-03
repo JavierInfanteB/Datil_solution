@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import apiClient from "../api/client";
 import CompositionPie, { slices } from "../components/CompositionPie";
 import PortfolioRisk from "../components/PortfolioRisk";
-import { formatCurrency, formatMoney, formatPeriodLabel, trendClass } from "../utils/format";
+import { formatCurrency, formatDateTime, formatMoney, formatPeriodLabel, trendClass } from "../utils/format";
 import { REINVEST_LABEL } from "../utils/reinvest";
 
 // `client`: cartera de un cliente cuando la ve el admin; sin él, la propia.
@@ -48,6 +48,27 @@ export default function Portfolio({ client }) {
               .map(([currency, rate]) => `${currency} = $${rate}`)
               .join(" · ")}.`}
         </p>
+        {data.fecha_corte && (
+          <p className="datil-period-tag">
+            Fecha de corte: <strong>{data.fecha_corte}</strong>. Valores calculados el {formatDateTime(data.calculado_en)} con los precios de mercado de ese momento.
+            {data.ultimo_corte
+              ? ` Último corte guardado: ${data.ultimo_corte.fecha_corte}${data.ultimo_corte.calidad === "parcial" ? " (parcial)" : ""}.`
+              : " Todavía no hay un corte guardado (se genera en Rendimiento > Valoración)."}
+          </p>
+        )}
+        {data.conciliacion?.estado === "con_diferencias" && (
+          <p className="datil-notice" role="status">
+            {client
+              ? `La última conciliación encontró ${data.conciliacion.criticas} diferencia(s) crítica(s) en los registros de este cliente: sus datos están en revisión.`
+              : "Tus registros tienen una diferencia que estamos revisando. Los valores que ves pueden ajustarse cuando se resuelva."}
+          </p>
+        )}
+        {data.conciliacion?.estado === "conciliada" && (
+          <p className="datil-period-tag">Registros conciliados el {formatDateTime(data.conciliacion.ejecutada_en)}</p>
+        )}
+        {data.conciliacion?.estado === "sin_conciliar" && (
+          <p className="datil-period-tag">Registros todavía sin conciliar.</p>
+        )}
         {data.incomplete && (
           <p className="datil-error" role="alert">
             No se pudo valuar alguna acción; los totales no la incluyen. Intenta de nuevo en un momento.
