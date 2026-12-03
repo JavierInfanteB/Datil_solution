@@ -54,6 +54,9 @@ GRANT INSERT, UPDATE, DELETE ON datos_mercado TO datil_app;
 GRANT INSERT ON eventos_alerta, intentos_login, dias_inhabiles TO datil_app;
 -- ...y el libro de efectivo, las transacciones y la auditoría son de SOLO INSERCIÓN (sin UPDATE ni DELETE).
 GRANT INSERT ON transacciones, movimientos_efectivo, auditoria_general TO datil_app;
+-- Los cortes de valoracion tambien son de solo insercion; de una metodologia solo se cierra su vigencia (nunca se edita su contenido).
+GRANT INSERT ON cortes_valoracion, cortes_valoracion_posiciones, metodologias TO datil_app;
+GRANT UPDATE (vigente_hasta) ON metodologias TO datil_app;
 
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA datil TO datil_app;
 -- Los permisos futuros no se heredan solos: este script se vuelve a ejecutar en cada arranque (ver run_migrations.py).
