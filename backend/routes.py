@@ -6,6 +6,7 @@ from auth.routes import auth_bp
 from modules.catalogs import catalogs_bp
 from modules.consultant import consultant_bp
 from modules.history import history_bp
+from modules.integrations import integrations_bp
 from modules.ingestion import ingestion_bp
 from modules.monitoring import monitoring_bp
 from modules.notifications import notifications_bp
@@ -44,3 +45,4 @@ def register_routes(app):
     app.register_blueprint(monitoring_bp)
     app.register_blueprint(catalogs_bp)
     app.register_blueprint(audit_log_bp)
+    app.register_blueprint(integrations_bp)

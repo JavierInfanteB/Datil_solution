@@ -25,7 +25,7 @@ MODULES = {
     "perfil": [],
     "rendimiento": ["valoracion", "periodo", "comparar"],
     "monitoreo": [],
-    "operaciones": ["cargas", "conciliacion", "catalogos", "auditoria"],
+    "operaciones": ["cargas", "conciliacion", "catalogos", "auditoria", "integraciones"],
 }
 # Modulos personales de un rol: solo ese rol los usa ("Mis clientes" es del consultor y la bandeja de
 # avisos es del usuario). Ni el admin los ve, aunque lo controle todo; el resto de modulos sirve a cualquier rol.
