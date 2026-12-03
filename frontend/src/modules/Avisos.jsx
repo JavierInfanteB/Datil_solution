@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import apiClient from "../api/client";
 import KindTag from "../components/KindTag";
+import CorreoAvisos from "../components/CorreoAvisos";
 import TelegramLink from "../components/TelegramLink";
 import { apiError } from "../utils/risk";
 
@@ -57,6 +58,7 @@ export default function Avisos({ onUnreadChange }) {
       )}
     </section>
     <TelegramLink />
+    <CorreoAvisos />
     </>
   );
 }
