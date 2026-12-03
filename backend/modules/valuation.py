@@ -8,29 +8,16 @@ Quien mira: el cliente su cartera; el consultor la de sus clientes asignados; el
 (`client`), igual que en el resto de la API.
 """
 from datetime import date, datetime, timezone
-from decimal import Decimal
 
 from flask import Blueprint, g, jsonify, request
 
 from db import valoracion as repo
 from modules.portfolio import build_portfolio_view
 from utils import audit, cortes, rendimiento
+from utils.serializacion import plano
 from utils.decorators import require_auth, viewed_username
 
 valuation_bp = Blueprint("valuation", __name__, url_prefix="/api/valuation")
-
-
-def _plano(valor):
-    """Decimal -> float y fechas -> texto ISO, para que el JSON de la API sea el que espera el frontend."""
-    if isinstance(valor, Decimal):
-        return float(valor)
-    if isinstance(valor, (date, datetime)):
-        return valor.isoformat()
-    if isinstance(valor, dict):
-        return {k: _plano(v) for k, v in valor.items()}
-    if isinstance(valor, (list, tuple)):
-        return [_plano(v) for v in valor]
-    return valor
 
 
 def _metodologia(fila):
@@ -40,7 +27,7 @@ def _metodologia(fila):
 def _corte_json(corte):
     corte = dict(corte)
     corte["metodologia"] = {"clave": corte.pop("metodologia_clave"), "version": corte.pop("metodologia_version")}
-    return _plano(corte)
+    return plano(corte)
 
 
 @valuation_bp.route("/cut", methods=["POST"])
@@ -98,4 +85,4 @@ def performance():
         return jsonify({"error": "Indica un periodo válido: from y to en formato AAAA-MM-DD, con from no posterior a to"}), 400
     metodologia = repo.metodologia_vigente("rendimiento")
     resumen["metodologia"] = _metodologia(metodologia) if metodologia else None
-    return jsonify(_plano(resumen))
+    return jsonify(plano(resumen))
