@@ -70,6 +70,8 @@ def _limites(p):
         if horas != sorted(horas):
             fallos.append("sla_horas: una prioridad más alta (critica) no puede tener más plazo que una menor")
     fallos += _integraciones(p.get("integraciones"))
+    if "eventos_dias" in p and not _entero_positivo(p["eventos_dias"]):
+        fallos.append("eventos_dias debe ser un número entero de días positivo")
     avisar = p.get("notificar_prioridades")
     if not isinstance(avisar, list) or not set(avisar) <= set(PRIORIDADES):
         fallos.append(f"notificar_prioridades debe ser una lista con prioridades de: {', '.join(PRIORIDADES)}")

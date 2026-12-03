@@ -13,6 +13,7 @@ from flask import Blueprint, g, jsonify, request
 
 from db import cargas as repo
 from db import connection as c
+from db import eventos
 from utils import audit, ingesta
 from utils.decorators import require_auth, require_role
 from utils.serializacion import plano
@@ -93,6 +94,13 @@ def upload():
 @require_role("admin")
 def list_uploads():
     return jsonify({"uploads": plano(repo.listar_cargas())})
+
+
+@ingestion_bp.route("/events", methods=["GET"])
+@require_auth
+@require_role("admin")
+def list_events():
+    return jsonify({"events": plano(eventos.recientes())})
 
 
 @ingestion_bp.route("/uploads/<int:upload_id>", methods=["GET"])

@@ -13,7 +13,7 @@ const PLAZO = { en_plazo: "En plazo", vencida: "Vencida", cumplida: "Atendida a 
 const REGLA = {
   CONCENTRACION_EMISOR: "Concentración en un emisor", LIMITE_DIVISA: "Exposición a moneda extranjera", DESVIACION_PERFIL: "Fuera del perfil de riesgo",
   SIN_PERFIL: "Sin perfil de riesgo", PERFIL_VENCIDO: "Perfil de riesgo vencido", PERFIL_POR_VENCER: "Perfil por vencer", CAIDA_MAXIMA: "Caída del patrimonio",
-  VENCIMIENTO_BONO: "Bono por vencer",
+  VENCIMIENTO_BONO: "Bono por vencer", EVENTO_CORPORATIVO: "Evento corporativo próximo",
 };
 const MIN_NOTA = 10;
 

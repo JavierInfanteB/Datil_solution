@@ -5,10 +5,11 @@ las prioridades que se notifican salen de la metodologia `limites` vigente. Esca
 corresponden sin repetir las ya abiertas y avisa al cliente segun la prioridad. El consultor atiende las de sus clientes y el
 admin las de todos; el cliente solo las ve.
 """
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, g, jsonify, request
 
+from db import eventos
 from db import idoneidad as perfiles
 from db import monitoreo as repo
 from db import valoracion as metodologias
@@ -67,9 +68,13 @@ def scan():
         return jsonify({"error": "No hay metodologías vigentes de límites e idoneidad"}), 409
     ahora = _ahora()
     perfil = perfiles.perfil_actual(username)
+    vista = build_portfolio_view(username, settle=False)
+    ventana = limites["parametros"].get("eventos_dias", monitoreo.EVENTOS_DIAS)
+    proximos = eventos.proximos({h["symbol"] for h in vista["holdings"]}, ahora.date(), ahora.date() + timedelta(days=ventana))
     candidatas = monitoreo.evaluar(
-        build_portfolio_view(username, settle=False), perfil and {"categoria": perfil["categoria"], "vigente_hasta": perfil["vigente_hasta"]},
-        limites["parametros"], idoneidad["parametros"]["matriz"], metodologias.serie_patrimonio(username), ahora.date(), ahora)
+        vista, perfil and {"categoria": perfil["categoria"], "vigente_hasta": perfil["vigente_hasta"]},
+        limites["parametros"], idoneidad["parametros"]["matriz"], metodologias.serie_patrimonio(username), ahora.date(), ahora,
+        eventos=proximos)
     nuevas = repo.crear(username, candidatas, limites["id"], limites["parametros"]["sla_horas"], g.current_user["id"])
     avisar = set(limites["parametros"].get("notificar_prioridades", []))
     for a in nuevas:
