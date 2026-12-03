@@ -58,7 +58,18 @@ equivalentes y se dice cuáles:
 | Duplicación | `pylint` (`duplicate-code`, bloques de 7 líneas o más) | sin bloques duplicados. Es una comprobación de texto, menos fina que `dryer` |
 | Mutación | mutador propio de operadores (`==`/`!=`, `<`/`<=`, `and`/`or`, `True`/`False`, `+`/`-`, enteros) sobre los módulos puros nuevos | ver abajo |
 
-RESULTADOS_CALIDAD
+**CRAP (radon + coverage, suite completa):** de 375 funciones del código cambiado, 55 quedaron en CRAP 10 o más; 26 eran código nuevo y se partieron las más complejas (`mwr`, validadores de catálogos, lectura y validación de cargas, monedas, saldos, filtros de auditoría). Quedan funciones nuevas con complejidad 10 a 14 y cobertura completa (validadores planos) y deuda previa a este trabajo sin tocar (`sell_asset`, `feed`, `yahoo_api`, `report.build`, etc.).
+
+**Mutación (corrida final, mutador propio):**
+- utils/monedas.py: mutantes=19 muertos=12 sobreviven=7
+- utils/tablero.py: mutantes=26 muertos=25 sobreviven=1
+- utils/integraciones.py: mutantes=17 muertos=8 sobreviven=9
+- utils/entrega.py: mutantes=6 muertos=6 sobreviven=0
+- utils/monitoreo.py: mutantes=44 muertos=32 sobreviven=12
+- utils/ingesta.py: mutantes=101 muertos=53 sobreviven=48
+- utils/rendimiento.py: mutantes=87 muertos=38 sobreviven=49
+
+Los sobrevivientes son fronteras sin prueba (por ejemplo longitud del nombre de moneda, umbral exacto de fallas, `0`/`1` por omisión) y **no se mataron todavía**: es trabajo pendiente. Un primer intento dio resultados falsos por bytecode obsoleto; se corrigió el mutador (`-I -B`) y se repitió.
 
 ## 5. Cómo correr todo
 
