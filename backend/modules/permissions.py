@@ -22,13 +22,17 @@ MODULES = {
     "consultor": ["clientes", "sugerencias", "tendencias", "avisos"],
     "clientes": ["resumen", "lista", "tendencias", "avisos"],
     "permissions": [],
+    "perfil": [],
+    "rendimiento": ["valoracion", "periodo", "comparar"],
+    "monitoreo": [],
+    "operaciones": ["cargas", "conciliacion", "catalogos", "auditoria"],
 }
 # Modulos personales de un rol: solo ese rol los usa ("Mis clientes" es del consultor y la bandeja de
 # avisos es del usuario). Ni el admin los ve, aunque lo controle todo; el resto de modulos sirve a cualquier rol.
 # La cartera y las compras son de los clientes: el admin no tiene cartera propia, opera en nombre de un cliente
 # desde su modulo "clientes" (ver acting_username).
 ROLE_ONLY = {"consultor": "consultor", "avisos": "usuario", "portfolio": "usuario", "trading": "usuario", "plan": "usuario",
-             "clientes": "admin"}
+             "clientes": "admin", "perfil": "usuario", "rendimiento": "usuario", "operaciones": "admin"}
 AVAILABLE_PERMISSIONS = set(MODULES) | {f"{m}.{s}" for m, sections in MODULES.items() for s in sections}
 PUESTO_NAME = re.compile(r"^[\w .-]{1,40}$")  # sin "/" : el nombre viaja en la URL
 

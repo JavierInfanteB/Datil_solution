@@ -16,7 +16,8 @@ import db
 def create_app():
     app = Flask(__name__, static_folder=Config.STATIC_DIR, static_url_path="")
     app.config.from_object(Config)
-    CORS(app, origins=Config.CORS_ORIGINS, supports_credentials=True)
+    CORS(app, origins=Config.CORS_ORIGINS, supports_credentials=True,
+         expose_headers=["Content-Disposition", "X-Content-SHA256", "X-Row-Count"])  # el navegador solo lee estos encabezados de la exportacion si se exponen
     db.init_app(app)
     register_routes(app)
 
