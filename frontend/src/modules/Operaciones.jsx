@@ -299,6 +299,97 @@ function NuevaVersion({ metodologia, onListo }) {
   );
 }
 
+const MONEDA_VACIA = { code: "", name: "", decimals: 2, active: true, justification: "" };
+
+function Monedas() {
+  const [monedas, setMonedas] = useState(null);
+  const [form, setForm] = useState(MONEDA_VACIA);
+  const [historial, setHistorial] = useState([]);
+  const [error, setError] = useState("");
+  const [exito, setExito] = useState("");
+
+  const cargar = () => apiClient.get("/api/catalogs/currencies").then(({ data }) => setMonedas(data.currencies)).catch((err) => setError(apiError(err, "No se pudo cargar el catálogo de monedas.")));
+  useEffect(() => {
+    cargar();
+  }, []);
+
+  const editar = (m) => {
+    setError("");
+    setExito("");
+    setForm({ code: m.codigo, name: m.nombre, decimals: m.decimales, active: m.activa, justification: "" });
+    apiClient.get(`/api/catalogs/currencies/${m.codigo}`).then(({ data }) => setHistorial(data.versions)).catch(() => setHistorial([]));
+  };
+  const poner = (campo, valor) => setForm((f) => ({ ...f, [campo]: valor }));
+
+  const enviar = (e) => {
+    e.preventDefault();
+    setError("");
+    setExito("");
+    apiClient
+      .post("/api/catalogs/currencies", { ...form, decimals: Number(form.decimals) })
+      .then(({ data }) => {
+        setExito(`${data.codigo} queda ${data.activa ? "activa" : "dada de baja"} desde ahora.`);
+        setForm(MONEDA_VACIA);
+        setHistorial([]);
+        cargar();
+      })
+      .catch((err) => setError(apiError(err, "No se pudo guardar el cambio.")));
+  };
+
+  return (
+    <section className="datil-card">
+      <h2>Monedas</h2>
+      <p className="datil-period-tag">Las acciones solo se compran en monedas activas. Cada cambio abre una versión nueva con su justificación; la moneda base (MXN) y las que usan instrumentos del catálogo no se dan de baja.</p>
+      {monedas === null ? <p role="status">Cargando...</p> : (
+        <div className="datil-table-wrap" tabIndex={0}>
+          <table className="datil-table">
+            <thead><tr><th>Código</th><th>Nombre</th><th>Decimales</th><th>Estado</th><th>Vigente desde</th><th>Responsable</th><th></th></tr></thead>
+            <tbody>
+              {monedas.map((m) => (
+                <tr key={m.codigo}>
+                  <td>{m.codigo}</td><td>{m.nombre}</td><td>{m.decimales}</td><td>{m.activa ? "Activa" : "Dada de baja"}</td><td>{dia(m.vigente_desde)}</td><td>{m.creada_por ?? "Origen"}</td>
+                  <td><button type="button" className="datil-btn datil-btn-secondary" onClick={() => editar(m)}>Cambiar</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <form onSubmit={enviar}>
+        <h3>{form.code && monedas?.some((m) => m.codigo === form.code) ? `Cambiar ${form.code}` : "Alta de moneda"}</h3>
+        <div className="datil-form-row">
+          <label>Código (3 letras)<input value={form.code} maxLength={3} onChange={(e) => poner("code", e.target.value.toUpperCase())} /></label>
+          <label>Nombre<input value={form.name} maxLength={60} onChange={(e) => poner("name", e.target.value)} /></label>
+          <label>Decimales<input type="number" min={0} max={6} value={form.decimals} onChange={(e) => poner("decimals", e.target.value)} /></label>
+          <label>Estado<select value={form.active ? "si" : "no"} onChange={(e) => poner("active", e.target.value === "si")}><option value="si">Activa</option><option value="no">Dada de baja</option></select></label>
+        </div>
+        <label className="datil-field-block">
+          Justificación (obligatoria)
+          <textarea rows={2} value={form.justification} onChange={(e) => poner("justification", e.target.value)} />
+        </label>
+        <div className="datil-actions"><button className="datil-btn datil-btn-primary" disabled={form.code.length !== 3 || !form.name.trim() || form.justification.trim().length < 10}>Guardar versión</button></div>
+        {error && <p className="datil-error" role="alert">{error}</p>}
+        {exito && <p className="datil-success" role="status">{exito}</p>}
+      </form>
+      {historial.length > 0 && (
+        <>
+          <h3>Historial de {historial[0].codigo}</h3>
+          <div className="datil-table-wrap" tabIndex={0}>
+            <table className="datil-table">
+              <thead><tr><th>Desde</th><th>Hasta</th><th>Nombre</th><th>Decimales</th><th>Estado</th><th>Responsable</th><th>Justificación</th></tr></thead>
+              <tbody>
+                {historial.map((v, i) => (
+                  <tr key={i}><td>{dia(v.vigente_desde)}</td><td>{v.vigente_hasta ? dia(v.vigente_hasta) : "Vigente"}</td><td>{v.nombre}</td><td>{v.decimales}</td><td>{v.activa ? "Activa" : "Dada de baja"}</td><td>{v.creada_por ?? "Origen"}</td><td>{v.justificacion}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 function Catalogos() {
   const [vigentes, setVigentes] = useState(null);
   const [elegida, setElegida] = useState(null);
@@ -354,6 +445,7 @@ function Catalogos() {
           </div>
         </section>
       )}
+      <Monedas />
       <Calendario />
     </>
   );
