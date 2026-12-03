@@ -2,7 +2,8 @@
 from flask import Blueprint, g, jsonify, request
 
 from db import connection as c
-from utils import audit, cifrado, entrega, notifications, telegram
+from seguridad import correo
+from utils import audit, avisos_correo, cifrado, entrega, notifications, telegram
 from utils.decorators import require_auth, require_permission, require_role
 
 notifications_bp = Blueprint("notifications", __name__, url_prefix="/api/notifications")
@@ -33,10 +34,14 @@ def read_notification(notification_id):
 @require_role("usuario")
 @require_permission("avisos")
 def my_preferences():
-    """Canales por los que el usuario quiere recibir avisos. La bandeja web siempre está activa; Telegram, salvo que lo apague."""
+    """Canales por los que el usuario quiere recibir avisos. La bandeja web siempre está activa; Telegram y correo, salvo que los apague."""
     usuario = g.current_user["username"]
-    return jsonify({"web": True, "telegram": notifications.preferencias(usuario).get("telegram", True),
-                    "telegram_linked": notifications.telegram_chat(usuario) is not None})
+    preferencias = notifications.preferencias(usuario)
+    destino = notifications.correo_de(usuario)
+    return jsonify({"web": True, "telegram": preferencias.get("telegram", True),
+                    "telegram_linked": notifications.telegram_chat(usuario) is not None,
+                    "correo": preferencias.get("correo", True), "correo_registrado": destino is not None,
+                    "correo_enmascarado": correo.enmascarar(destino), "correo_disponible": avisos_correo.enabled()})
 
 
 @notifications_bp.route("/preferences", methods=["PUT"])

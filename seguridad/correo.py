@@ -1,9 +1,4 @@
-"""Envio del codigo de verificacion por correo (SMTP con TLS).
-
-Configurar con SMTP_HOST, SMTP_PORT (587 STARTTLS por defecto; SMTP_SSL=1 para 465), SMTP_USER, SMTP_PASSWORD y
-SMTP_FROM. Sin SMTP solo se puede trabajar en desarrollo con SEGURIDAD_CODIGO_EN_CONSOLA=1, que imprime el codigo
-en el log del servidor; en produccion eso debe estar apagado.
-"""
+"""Envio del codigo de verificacion por correo (SMTP con TLS).\n\nConfigurar con SMTP_HOST, SMTP_PORT (587 STARTTLS por defecto; SMTP_SSL=1 para 465), SMTP_USER, SMTP_PASSWORD y\nSMTP_FROM. Sin SMTP solo se puede trabajar en desarrollo con SEGURIDAD_CODIGO_EN_CONSOLA=1, que imprime el codigo\nen el log del servidor; en produccion eso debe estar apagado.\n"""
 import logging
 import re
 import smtplib
@@ -37,7 +32,35 @@ def enmascarar(correo: str | None) -> str | None:
 
 
 def disponible() -> bool:
-    return bool(politica.SMTP_HOST and politica.SMTP_FROM) or politica.CODIGO_EN_CONSOLA
+    return _smtp_configurado() or politica.CODIGO_EN_CONSOLA
+
+
+def _smtp_configurado() -> bool:
+    return bool(politica.SMTP_HOST and politica.SMTP_FROM)
+
+
+def avisos_disponibles() -> bool:
+    """Los avisos solo salen por un SMTP real: a diferencia del codigo, nunca se imprimen en la consola del servidor."""
+    return _smtp_configurado()
+
+
+def _transportar(mensaje: EmailMessage, que: str) -> None:
+    """Entrega `mensaje` por el SMTP configurado (TLS). CorreoNoDisponible, sin detalles internos, si no se pudo."""
+    try:
+        contexto = ssl.create_default_context()
+        if politica.SMTP_SSL:
+            servidor = smtplib.SMTP_SSL(politica.SMTP_HOST, politica.SMTP_PORT, timeout=10, context=contexto)
+        else:
+            servidor = smtplib.SMTP(politica.SMTP_HOST, politica.SMTP_PORT, timeout=10)
+        with servidor:
+            if not politica.SMTP_SSL:
+                servidor.starttls(context=contexto)
+            if politica.SMTP_USER:
+                servidor.login(politica.SMTP_USER, politica.SMTP_PASSWORD)
+            servidor.send_message(mensaje)
+    except (smtplib.SMTPException, OSError) as e:
+        log.error("No se pudo enviar el correo de %s: %s", que, type(e).__name__)
+        raise CorreoNoDisponible("No se pudo enviar el correo") from e
 
 
 def enviar_codigo(destino: str, codigo: str, motivo: str) -> None:
@@ -45,7 +68,7 @@ def enviar_codigo(destino: str, codigo: str, motivo: str) -> None:
     if not es_valido(destino):
         raise CorreoNoDisponible("Correo de destino invalido")
 
-    if not (politica.SMTP_HOST and politica.SMTP_FROM):
+    if not _smtp_configurado():
         if politica.CODIGO_EN_CONSOLA:
             log.warning("[DESARROLLO] Codigo de verificacion para %s (%s): %s", enmascarar(destino), motivo, codigo)
             return
@@ -60,18 +83,30 @@ def enviar_codigo(destino: str, codigo: str, motivo: str) -> None:
         f"Vence en {politica.DESAFIO_VIGENCIA_MIN} minutos y solo sirve una vez.\n"
         "Si no lo pediste tu, ignora este mensaje y cambia tu contrasena: alguien podria tenerla.\n"
         "Datil nunca te pedira este codigo por telefono ni por chat.")
-    try:
-        contexto = ssl.create_default_context()
-        if politica.SMTP_SSL:
-            servidor = smtplib.SMTP_SSL(politica.SMTP_HOST, politica.SMTP_PORT, timeout=10, context=contexto)
-        else:
-            servidor = smtplib.SMTP(politica.SMTP_HOST, politica.SMTP_PORT, timeout=10)
-        with servidor:
-            if not politica.SMTP_SSL:
-                servidor.starttls(context=contexto)
-            if politica.SMTP_USER:
-                servidor.login(politica.SMTP_USER, politica.SMTP_PASSWORD)
-            servidor.send_message(mensaje)
-    except (smtplib.SMTPException, OSError) as e:
-        log.error("No se pudo enviar el correo de verificacion: %s", type(e).__name__)
-        raise CorreoNoDisponible("No se pudo enviar el correo") from e
+    _transportar(mensaje, "verificacion")
+
+
+MAX_ASUNTO = 150
+
+
+def _una_linea(texto: str) -> str:
+    """Sin saltos de linea ni espacios repetidos: un titulo no puede agregar cabeceras al correo."""
+    return " ".join(str(texto).split())
+
+
+def enviar_aviso(destino: str, titulo: str, texto: str) -> None:
+    """Manda un aviso de la plataforma (alerta, nota del consultor, incidente) al correo registrado de un usuario."""
+    if not es_valido(destino):
+        raise CorreoNoDisponible("Correo de destino invalido")
+    if not _smtp_configurado():
+        raise CorreoNoDisponible("El servidor no tiene correo (SMTP) configurado")
+
+    mensaje = EmailMessage()
+    mensaje["Subject"] = _una_linea(f"Datil: {titulo}")[:MAX_ASUNTO]
+    mensaje["From"] = politica.SMTP_FROM
+    mensaje["To"] = destino
+    mensaje.set_content(
+        f"{texto}\n\n--\n"
+        "Recibes este correo porque tienes activados los avisos por correo en Datil Solutions.\n"
+        "Puedes apagarlos en la seccion Avisos. El aviso completo siempre esta en tu bandeja.")
+    _transportar(mensaje, "aviso")
