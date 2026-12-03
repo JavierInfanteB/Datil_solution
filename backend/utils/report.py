@@ -76,7 +76,7 @@ def build(period, transactions, view, goals, suggestions, today):
     best = max(sales, key=lambda t: t["realized_pnl_mxn"], default=None)
     worst = min(sales, key=lambda t: t["realized_pnl_mxn"], default=None)
     return {
-        "period": period, "start": start.isoformat(), "end": today.isoformat(),
+        "period": period, "start": start.isoformat(), "end": today.isoformat(), "fecha_corte": today.isoformat(),
         "realized": round(realized, 2), "income": round(income, 2), "unrealized": round(unrealized, 2),
         "portfolio_total": view["portfolio_total"],
         "trades": {"count": len(trades), "volume_mxn": round(sum(t["total_mxn"] for t in trades), 2)},

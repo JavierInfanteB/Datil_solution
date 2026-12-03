@@ -89,6 +89,7 @@ def dashboard():
 
     return jsonify({
         "days": days,
+        "fecha_corte": today.isoformat(),
         "totals": {
             "clients": len(rows),
             "portfolio_total": round(sum(r["total"] for r in rows), 2),
@@ -112,7 +113,7 @@ def dashboard():
 @require_permission("consultor")
 def insights():
     days = min(max(request.args.get("days", 30, type=int), 1), MAX_DAYS)
-    return jsonify(build_insights(_clients(), days))
+    return jsonify({**build_insights(_clients(), days), "fecha_corte": date.today().isoformat()})
 
 
 @consultant_bp.route("/clients/<username>", methods=["GET"])
