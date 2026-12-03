@@ -57,6 +57,8 @@ GRANT INSERT ON transacciones, movimientos_efectivo, auditoria_general TO datil_
 -- Los cortes de valoracion tambien son de solo insercion; de una metodologia solo se cierra su vigencia (nunca se edita su contenido).
 GRANT INSERT ON cortes_valoracion, cortes_valoracion_posiciones, metodologias, perfiles_riesgo, excepciones_idoneidad TO datil_app;
 GRANT UPDATE (vigente_hasta) ON metodologias TO datil_app;
+-- Cargas y conciliaciones: lo que se subio y lo que se encontro es evidencia, de solo insercion.
+GRANT INSERT ON cargas, posiciones_externas, conciliaciones, conciliacion_excepciones TO datil_app;
 
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA datil TO datil_app;
 -- Los permisos futuros no se heredan solos: este script se vuelve a ejecutar en cada arranque (ver run_migrations.py).
