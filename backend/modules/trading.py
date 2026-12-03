@@ -11,6 +11,7 @@ orden pendiente en vez de ejecutarse de inmediato (ver utils/bond_engine).
 
 from flask import Blueprint, g, jsonify, request
 
+from db import catalogos as catalogos_repo
 from db import connection as c
 from db import portfolio as pf_repo
 from modules import suitability
@@ -201,6 +202,8 @@ def buy_asset():
     except Exception:
         return jsonify({"error": "No se pudo obtener el precio actual"}), 502
 
+    if not catalogos_repo.moneda_habilitada(price_data["currency"]):
+        return jsonify({"error": f"La moneda {price_data['currency']} no está habilitada en el catálogo de monedas"}), 400
     excepcion, error = _suitability_gate(username, order, ack, price_data=price_data, fx_rate=fx_rate)
     if error:
         return error

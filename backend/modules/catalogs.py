@@ -9,7 +9,7 @@ from datetime import date
 from flask import Blueprint, g, jsonify, request
 
 from db import catalogos as repo
-from utils import audit, catalogos
+from utils import audit, catalogos, monedas
 from utils.decorators import require_auth, require_role
 from utils.serializacion import plano
 
@@ -91,3 +91,42 @@ def add_holiday():
         return jsonify({"error": "Ese día ya está en el calendario"}), 409
     audit.record_action("calendario_dia_inhabil", "dias_inhabiles", dia.isoformat(), None, {"descripcion": descripcion})
     return jsonify({"date": dia.isoformat(), "description": descripcion}), 201
+
+
+# ------------------------------------------------------------------------------------------ monedas
+
+
+@catalogs_bp.route("/currencies", methods=["GET"])
+@require_auth
+@require_role("admin")
+def list_currencies():
+    return jsonify({"currencies": plano(repo.monedas_vigentes())})
+
+
+@catalogs_bp.route("/currencies/<codigo>", methods=["GET"])
+@require_auth
+@require_role("admin")
+def currency_history(codigo):
+    versiones = repo.historial_moneda(codigo.upper())
+    if not versiones:
+        return jsonify({"error": "Moneda no encontrada"}), 404
+    return jsonify({"versions": plano(versiones)})
+
+
+@catalogs_bp.route("/currencies", methods=["POST"])
+@require_auth
+@require_role("admin")
+def change_currency():
+    """Alta de una moneda o cambio de la vigente: abre una version nueva con su justificacion y responsable."""
+    cuerpo = request.get_json(silent=True) or {}
+    codigo = str(cuerpo.get("code") or "").strip().upper()
+    actual = repo.moneda_vigente(codigo)
+    try:
+        datos = monedas.validar(cuerpo, actual, en_uso=repo.instrumentos_en_moneda(codigo) if actual else 0)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    nueva = repo.abrir_version_moneda(datos, cuerpo["justification"], g.current_user["id"])
+    audit.record_action("moneda_catalogo", "monedas", datos["codigo"], None,
+                        {"antes": actual and {k: actual[k] for k in ("nombre", "decimales", "activa")},
+                         "despues": {k: datos[k] for k in ("nombre", "decimales", "activa")}, "justificacion": cuerpo["justification"].strip()})
+    return jsonify(plano(nueva)), 201
