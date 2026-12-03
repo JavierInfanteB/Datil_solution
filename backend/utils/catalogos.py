@@ -44,6 +44,18 @@ def _porcentaje(parametros, campo, minimo, maximo):
     return []
 
 
+def _integraciones(p):
+    if not isinstance(p, dict) or set(p) != {"ventana_horas", "tasa_fallas_degradada_pct", "tasa_fallas_caida_pct"}:
+        return ["integraciones debe traer ventana_horas, tasa_fallas_degradada_pct y tasa_fallas_caida_pct"]
+    fallos = [] if _entero_positivo(p["ventana_horas"]) and p["ventana_horas"] <= 720 else ["integraciones.ventana_horas debe ser de 1 a 720 horas"]
+    for campo in ("tasa_fallas_degradada_pct", "tasa_fallas_caida_pct"):
+        if isinstance(p[campo], bool) or not isinstance(p[campo], (int, float)) or not 0 < p[campo] <= 100:
+            fallos.append(f"integraciones.{campo} debe ser un porcentaje mayor que 0 y hasta 100")
+    if not fallos and p["tasa_fallas_degradada_pct"] >= p["tasa_fallas_caida_pct"]:
+        fallos.append("integraciones: el umbral de degradada debe ser menor que el de caida")
+    return fallos
+
+
 def _limites(p):
     fallos = [f for campo in ("emisor_pct", "sector_pct", "divisa_extranjera_pct") for f in _porcentaje(p, campo, 0, 100)]
     fallos += _porcentaje(p, "caida_maxima_pct", -100, 0)
@@ -57,6 +69,7 @@ def _limites(p):
         horas = [sla[pr] for pr in PRIORIDADES]
         if horas != sorted(horas):
             fallos.append("sla_horas: una prioridad más alta (critica) no puede tener más plazo que una menor")
+    fallos += _integraciones(p.get("integraciones"))
     avisar = p.get("notificar_prioridades")
     if not isinstance(avisar, list) or not set(avisar) <= set(PRIORIDADES):
         fallos.append(f"notificar_prioridades debe ser una lista con prioridades de: {', '.join(PRIORIDADES)}")
