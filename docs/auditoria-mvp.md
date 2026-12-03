@@ -60,16 +60,14 @@ equivalentes y se dice cuáles:
 
 **CRAP (radon + coverage, suite completa):** de 375 funciones del código cambiado, 55 quedaron en CRAP 10 o más; 26 eran código nuevo y se partieron las más complejas (`mwr`, validadores de catálogos, lectura y validación de cargas, monedas, saldos, filtros de auditoría). Quedan funciones nuevas con complejidad 10 a 14 y cobertura completa (validadores planos) y deuda previa a este trabajo sin tocar (`sell_asset`, `feed`, `yahoo_api`, `report.build`, etc.).
 
-**Mutación (corrida final, mutador propio):**
-- utils/monedas.py: mutantes=19 muertos=19 sobreviven=0 (tras agregar pruebas de frontera)
-- utils/tablero.py: mutantes=26 muertos=25 sobreviven=1
-- utils/integraciones.py: mutantes=17 muertos=16 sobreviven=1 (equivalente: `_ORDEN` 2→3 no cambia el orden)
-- utils/entrega.py: mutantes=6 muertos=6 sobreviven=0
-- utils/monitoreo.py: mutantes=44 muertos=32 sobreviven=12
-- utils/ingesta.py: mutantes=101 muertos=53 sobreviven=48
-- utils/rendimiento.py: mutantes=87 muertos=38 sobreviven=49
+**Mutación (corrida final, mutador propio, módulos puros nuevos):**
+- `monedas`: 19 de 19 efectivos · `tablero`: 26 de 26 · `entrega`: 6 de 6
+- `monitoreo`: 43 de 43 tras quitar una rama muerta (el único sobreviviente era equivalente)
+- `integraciones`: 16 de 17 (el restante es equivalente)
+- `ingesta`: 97 de 101; los 4 restantes son constantes que las pruebas usan por nombre o un `return` equivalente
+- `rendimiento`: 56 de 87. Los 31 restantes son comparaciones internas del buscador de la TIR (Newton con bisección) que cambian el camino pero no el resultado, y bordes equivalentes. Lo que sí tiene respuesta conocida (TWR, aportaciones, retiros, ganancia, fronteras de periodo) está cubierto
 
-Los sobrevivientes son fronteras sin prueba (por ejemplo longitud del nombre de moneda, umbral exacto de fallas, `0`/`1` por omisión) y **siguen vivos en `monitoreo`, `ingesta`, `rendimiento` y `tablero`** (los de `monedas` e `integraciones` ya se mataron): es trabajo pendiente. Un primer intento dio resultados falsos por bytecode obsoleto; se corrigió el mutador (`-I -B`) y se repitió.
+Un primer intento dio resultados falsos por bytecode obsoleto; se corrigió el mutador (`-I -B`) y se repitió. La mutación solo se corrió sobre los módulos puros; los módulos con base de datos y la interfaz no se mutaron.
 
 ## 5. Cómo correr todo
 
