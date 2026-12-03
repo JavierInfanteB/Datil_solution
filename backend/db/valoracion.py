@@ -46,6 +46,13 @@ def listar_cortes(usuario):
     return c.fetch_all(CORTE_SQL + " ORDER BY k.fecha_corte DESC, k.id DESC", (usuario,))
 
 
+def ultimo_corte(usuario):
+    """Fecha, momento y calidad del corte de valoracion mas reciente del cliente; None si no tiene."""
+    return c.fetch_one(
+        "SELECT k.fecha_corte, k.generado_en, k.calidad FROM cortes_valoracion k JOIN usuarios u ON u.id = k.usuario_id"
+        " WHERE u.usuario = %s ORDER BY k.fecha_corte DESC, k.id DESC LIMIT 1", (usuario,))
+
+
 def leer_corte(usuario, corte_id):
     """El corte de ese cliente con sus posiciones; None si no existe o es de otro cliente."""
     corte = c.fetch_one(CORTE_SQL + " AND k.id = %s", (usuario, corte_id))

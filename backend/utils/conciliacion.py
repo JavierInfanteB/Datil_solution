@@ -111,3 +111,15 @@ def comparar_efectivo(filas):
                    f"El efectivo de {f['usuario']} es {f['efectivo_mxn']} y sus movimientos suman {f['suma_movimientos']}")
         for f in filas if abs(f["diferencia"]) >= TOLERANCIA_EFECTIVO]
     return _resultado(len(filas), excepciones)
+
+
+# ------------------------------------------------------------------------------------ publicacion
+
+
+def estado_publicacion(ejecutada_en, criticas):
+    """Que se le dice al cliente de sus datos segun la ultima conciliacion: sin_conciliar, conciliada o con_diferencias.
+
+    `criticas` son las excepciones criticas de ese cliente en esa corrida; una corrida posterior limpia lo deja conciliado."""
+    if ejecutada_en is None:
+        return {"estado": "sin_conciliar", "ejecutada_en": None, "criticas": 0}
+    return {"estado": "con_diferencias" if criticas else "conciliada", "ejecutada_en": ejecutada_en, "criticas": criticas}

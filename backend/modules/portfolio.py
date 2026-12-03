@@ -10,13 +10,16 @@ valor de mercado se muestra el devengado y el valor al vencimiento, que es lo
 que paga si se mantiene. Si Banxico no responde, el bono se valua devengado y
 la fila lo indica (value_basis).
 """
-from datetime import date
+from datetime import date, datetime, timezone
 
 from flask import Blueprint, jsonify
 
 from utils import bond_engine, bond_math, stock_engine
+from db import conciliacion as conciliaciones
 from db import portfolio as pf_repo
+from db import valoracion as cortes_repo
 from utils.decorators import acting_username, require_auth, require_permission
+from utils.serializacion import plano
 from utils.market_data import get_bond_curve, get_current_price, get_fx_to_mxn
 
 portfolio_bp = Blueprint("portfolio", __name__, url_prefix="/api/portfolio")
@@ -29,7 +32,13 @@ def get_portfolio():
     username, error = acting_username()
     if error:
         return error
-    return jsonify(build_portfolio_view(username))
+    vista = build_portfolio_view(username)
+    # Lo que se publica al cliente dice de cuando son los datos y si ya se conciliaron (RF-03, RF-08).
+    vista["fecha_corte"] = date.today().isoformat()
+    vista["calculado_en"] = datetime.now(timezone.utc).isoformat()
+    vista["ultimo_corte"] = plano(cortes_repo.ultimo_corte(username))
+    vista["conciliacion"] = plano(conciliaciones.estado_cliente(username))
+    return jsonify(vista)
 
 
 def build_portfolio_view(username, settle=True):
