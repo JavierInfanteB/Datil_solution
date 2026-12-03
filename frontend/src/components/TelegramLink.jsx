@@ -8,9 +8,11 @@ export default function TelegramLink() {
   const [status, setStatus] = useState(null); // { available, linked, url }
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [activo, setActivo] = useState(true); // preferencia: seguir recibiendo avisos por Telegram
 
   useEffect(() => {
     apiClient.get("/api/notifications/telegram").then(({ data }) => setStatus(data)).catch(() => {});
+    apiClient.get("/api/notifications/preferences").then(({ data }) => setActivo(data.telegram)).catch(() => {});
   }, []);
 
   if (!status?.available) return null;
@@ -28,12 +30,26 @@ export default function TelegramLink() {
     }
   };
 
+  const cambiarPreferencia = async (e) => {
+    setError("");
+    try {
+      const { data } = await apiClient.put("/api/notifications/preferences", { telegram: e.target.checked });
+      setActivo(data.telegram);
+    } catch (err) {
+      setError(apiError(err, "No se pudo guardar tu preferencia."));
+    }
+  };
+
   return (
     <section className="datil-card" aria-labelledby="telegram-titulo">
       <h2 id="telegram-titulo">Avisos por Telegram</h2>
       {status.linked ? (
         <>
           <p>Tu Telegram está conectado: los avisos de esta bandeja te llegan también ahí.</p>
+          <label>
+            <input type="checkbox" checked={activo} onChange={cambiarPreferencia} />
+            Quiero recibir mis avisos por Telegram (la bandeja siempre los guarda)
+          </label>
           <button type="button" className="datil-btn datil-btn-secondary" onClick={call("delete")} disabled={busy}>
             Desconectar Telegram
           </button>
