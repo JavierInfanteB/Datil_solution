@@ -37,7 +37,7 @@ def list_clients():
                      "consultant": names.get(c.get("consultant")), "consultant_username": c.get("consultant"), "total": view["portfolio_total"],
                      "cash": view["cash"], "holdings_count": view["holdings_count"],
                      "gain_mxn": round(sum(h["gain_mxn"] for h in view["holdings"] if h.get("gain_mxn") is not None), 2)})
-    return jsonify({"clients": sorted(rows, key=lambda r: -r["total"]), "audit": audit.recent(AUDIT_LIMIT)})
+    return jsonify({"fecha_corte": date.today().isoformat(), "clients": sorted(rows, key=lambda r: -r["total"]), "audit": audit.recent(AUDIT_LIMIT)})
 
 
 @admin_bp.route("/insights", methods=["GET"])
@@ -45,7 +45,7 @@ def list_clients():
 @require_role("admin")
 def insights():
     days = min(max(request.args.get("days", 30, type=int), 1), MAX_DAYS)
-    return jsonify(build_insights(_clients(), days))
+    return jsonify({**build_insights(_clients(), days), "fecha_corte": date.today().isoformat()})
 
 
 WEEKS = 12  # ventana de la constancia del consultor
@@ -94,5 +94,5 @@ def consultants():
     if orphans:
         groups.append(({"username": "", "name": "Sin consultor"}, orphans))
     result = [_kpis(c, r, all_alerts) for c, r in groups]
-    return jsonify({"consultants": sorted(result, key=lambda k: -k["total"]),
+    return jsonify({"fecha_corte": date.today().isoformat(), "consultants": sorted(result, key=lambda k: -k["total"]),
                     "totals": {k: round(sum(c[k] for c in result), 2) for k in ("portfolio", "unrealized", "realized", "total")}})
