@@ -71,7 +71,18 @@ def find_chat(username: str):
     return chat_id
 
 
-def send(chat_id, text: str):
-    """Manda el mensaje sin detener la peticion: Telegram a veces tarda varios segundos."""
+def _enviar(chat_id, text, al_terminar):
+    ok = _call("sendMessage", chat_id=int(chat_id), text=text) is not None
+    if al_terminar is not None:
+        try:
+            al_terminar(ok, None if ok else "Telegram no entregó el mensaje")
+        except Exception:
+            log.exception("No se pudo asentar el resultado del envio por Telegram")
+
+
+def send(chat_id, text: str, al_terminar=None):
+    """Manda el mensaje sin detener la peticion: Telegram a veces tarda varios segundos.
+
+    `al_terminar(ok, error)` se llama desde el hilo cuando se sabe si Telegram lo entrego (para dejar constancia del envio)."""
     if enabled() and chat_id:
-        threading.Thread(target=_call, args=("sendMessage",), kwargs={"chat_id": int(chat_id), "text": text}, daemon=True).start()
+        threading.Thread(target=_enviar, args=(chat_id, text, al_terminar), daemon=True).start()

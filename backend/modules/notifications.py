@@ -1,8 +1,8 @@
 """Bandeja de avisos del usuario: lo que su consultor le manda (riesgos, acciones sugeridas, avisos)."""
-from flask import Blueprint, g, jsonify
+from flask import Blueprint, g, jsonify, request
 
 from db import connection as c
-from utils import cifrado, notifications, telegram
+from utils import audit, cifrado, entrega, notifications, telegram
 from utils.decorators import require_auth, require_permission, require_role
 
 notifications_bp = Blueprint("notifications", __name__, url_prefix="/api/notifications")
@@ -26,6 +26,31 @@ def read_notification(notification_id):
     if item is None:
         return jsonify({"error": "El aviso no existe"}), 404
     return jsonify(item)
+
+
+@notifications_bp.route("/preferences", methods=["GET"])
+@require_auth
+@require_role("usuario")
+@require_permission("avisos")
+def my_preferences():
+    """Canales por los que el usuario quiere recibir avisos. La bandeja web siempre está activa; Telegram, salvo que lo apague."""
+    usuario = g.current_user["username"]
+    return jsonify({"web": True, "telegram": notifications.preferencias(usuario).get("telegram", True),
+                    "telegram_linked": notifications.telegram_chat(usuario) is not None})
+
+
+@notifications_bp.route("/preferences", methods=["PUT"])
+@require_auth
+@require_role("usuario")
+@require_permission("avisos")
+def set_preferences():
+    try:
+        cambios = entrega.validar_preferencias(request.get_json(silent=True))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    notifications.guardar_preferencias(g.current_user["username"], cambios)
+    audit.record_action("preferencias_notificacion", "preferencias_alerta", g.current_user["username"], g.current_user["username"], cambios)
+    return my_preferences()
 
 
 def _available():
