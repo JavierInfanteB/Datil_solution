@@ -1,6 +1,7 @@
 """Registro central de blueprints. Agregar un modulo nuevo = una linea aqui."""
 from modules.activity import activity_bp
 from modules.admin import admin_bp
+from modules.audit_log import audit_log_bp
 from auth.routes import auth_bp
 from modules.catalogs import catalogs_bp
 from modules.consultant import consultant_bp
@@ -42,3 +43,4 @@ def register_routes(app):
     app.register_blueprint(reconciliation_bp)
     app.register_blueprint(monitoring_bp)
     app.register_blueprint(catalogs_bp)
+    app.register_blueprint(audit_log_bp)
