@@ -364,6 +364,8 @@ function Catalogos() {
 const ESTADO_FUENTE = { sin_datos: "Sin llamadas", operativa: "Operativa", degradada: "Degradada", caida: "Caída" };
 const FUENTE = { banxico: "Banxico (tasas)", yahoo: "Yahoo Finance (precios)" };
 const CLASE_FUENTE = { operativa: "datil-up", degradada: "datil-prio datil-prio-media", caida: "datil-prio datil-prio-critica" };
+const GRAVEDAD = { degradada: "degradada", caida: "caída" };
+const TIPO_INCIDENTE = { apertura: "Se abrió", escalada: "Empeoró", cierre: "Se cerró" };
 
 function Integraciones() {
   const [datos, setDatos] = useState(null);
@@ -387,6 +389,17 @@ function Integraciones() {
       {error && <p className="datil-error" role="alert">{error}</p>}
       {datos && (
         <>
+          {datos.incidentes_abiertos.length === 0 ? (
+            <p className="datil-success" role="status">No hay incidentes abiertos.</p>
+          ) : (
+            <div className="datil-error" role="alert">
+              {datos.incidentes_abiertos.map((i) => (
+                <p key={i.fuente}>
+                  Incidente abierto: {FUENTE[i.fuente] ?? i.fuente} está {GRAVEDAD[i.gravedad]} desde {formatDateTime(i.desde)} ({i.tasa_fallas_pct}% de fallas al registrarse; el estado actual está en la tabla). Los administradores con Telegram enlazado reciben el aviso (ver «Avisados» abajo).
+                </p>
+              ))}
+            </div>
+          )}
           <div className="datil-table-wrap" tabIndex={0}>
             <table className="datil-table">
               <thead><tr><th>Fuente</th><th>Estado</th><th className="datil-col-num">Llamadas</th><th className="datil-col-num">Fallidas</th><th className="datil-col-num">% de fallas</th><th className="datil-col-num">Con reintento</th><th className="datil-col-num">Latencia prom. (ms)</th><th>Última exitosa</th></tr></thead>
@@ -412,6 +425,23 @@ function Integraciones() {
                 <tbody>
                   {datos.fallas.map((x, i) => (
                     <tr key={i}><td>{formatDateTime(x.creado_en)}</td><td>{FUENTE[x.fuente] ?? x.fuente}</td><td>{x.operacion}</td><td className="datil-col-num">{x.intentos}</td><td>{x.error}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <h3>Historial de incidentes</h3>
+          {datos.incidentes.length === 0 ? <p>Todavía no hubo incidentes.</p> : (
+            <div className="datil-table-wrap" tabIndex={0}>
+              <table className="datil-table">
+                <thead><tr><th>Fecha</th><th>Fuente</th><th>Qué pasó</th><th className="datil-col-num">% de fallas</th><th className="datil-col-num">Avisados</th></tr></thead>
+                <tbody>
+                  {datos.incidentes.map((x) => (
+                    <tr key={x.id}>
+                      <td>{formatDateTime(x.creado_en)}</td><td>{FUENTE[x.fuente] ?? x.fuente}</td>
+                      <td>{TIPO_INCIDENTE[x.tipo]}{x.gravedad ? ` (${GRAVEDAD[x.gravedad]})` : ""}</td>
+                      <td className="datil-col-num">{x.tasa_fallas_pct}%</td><td className="datil-col-num">{x.notificados}</td>
+                    </tr>
                   ))}
                 </tbody>
               </table>

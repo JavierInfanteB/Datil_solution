@@ -110,6 +110,15 @@ function Operacion({ op }) {
         Última conciliación: {op.ultima_conciliacion ? `${formatDateTime(op.ultima_conciliacion.ejecutada_en)}, ${op.ultima_conciliacion.criticas} ${op.ultima_conciliacion.criticas === 1 ? "diferencia crítica" : "diferencias críticas"} de ${op.ultima_conciliacion.revisadas} revisadas` : "nunca se ha corrido"}.
         {" "}Última carga: {op.ultima_carga ? `${formatDateTime(op.ultima_carga.creado_en)} (${op.ultima_carga.tipo}, ${op.ultima_carga.estado})` : "ninguna"}.
       </p>
+      {op.incidentes_abiertos.length > 0 && (
+        <div className="datil-error" role="alert">
+          {op.incidentes_abiertos.map((i) => (
+            <p key={i.fuente}>
+              Incidente abierto: {FUENTE[i.fuente] ?? i.fuente} está {i.gravedad === "caida" ? "caída" : "degradada"} desde {formatDateTime(i.desde)} ({i.tasa_fallas_pct}% de fallas al registrarse; el estado actual está en la tabla).
+            </p>
+          ))}
+        </div>
+      )}
       {op.integraciones && (
         <div className="datil-table-wrap" tabIndex={0}>
           <table className="datil-table">
