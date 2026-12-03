@@ -40,6 +40,10 @@ export default function Trading({ section, client }) {
   const [amount, setAmount] = useState(1000); // bonos: se compran por monto, como en cetesdirecto
   const [quote, setQuote] = useState(null); // bonos: lo que se recibiría hoy al vender
   const [alertForm, setAlertForm] = useState({ loss: "", gain: "", indication: "aviso" });
+  // Idoneidad de la compra: bloqueos (no se puede) o advertencias (se puede con justificación y confirmación del cliente).
+  const [idoneidad, setIdoneidad] = useState(null);
+  const [justificacion, setJustificacion] = useState("");
+  const [confirmaCliente, setConfirmaCliente] = useState(false);
 
   const loadOrders = () => {
     apiClient.get("/api/trading/orders", { params }).then(({ data }) => setOrders(data));
@@ -84,7 +88,7 @@ export default function Trading({ section, client }) {
     };
   }, [activeSymbol, tab]);
 
-  const submit = async (action) => {
+  const submit = async (action, ack) => {
     const symbol = tab === "accion" ? stockSymbol?.symbol : bondSymbol;
     if (!symbol) {
       setMessage({ type: "error", text: "Selecciona un activo primero." });
@@ -96,6 +100,7 @@ export default function Trading({ section, client }) {
     setBusy(true);
     try {
       const { data } = await apiClient.post(`/api/trading/${action}`, {
+        suitability_ack: ack,
         symbol,
         quantity: tab === "bono" && action === "buy" ? undefined : Number(quantity),
         amount_mxn: tab === "bono" && action === "buy" ? Number(amount) : undefined,
@@ -117,15 +122,28 @@ export default function Trading({ section, client }) {
         setAlertForm({ loss: "", gain: "", indication: "aviso" });
       }
       const cashInfo = data.cash != null ? ` Efectivo disponible: ${formatCurrency(data.cash)}` : "";
+      setIdoneidad(null);
+      setJustificacion("");
+      setConfirmaCliente(false);
       setMessage({ type: "ok", text: `${data.message}.${cashInfo}${alertInfo}` });
       fetchHistory(symbol, tab).then(({ data }) => setHistory(data));
       loadOrders();
     } catch (err) {
-      setMessage({ type: "error", text: apiError(err, "Ocurrió un error.") });
+      const suitability = err.response?.data?.suitability;
+      // 403 con idoneidad = compra bloqueada; 409 = se puede seguir dejando constancia de la excepción.
+      if (suitability && [403, 409].includes(err.response.status)) {
+        setIdoneidad({ pide_excepcion: err.response.status === 409, suitability });
+        setMessage(null);
+      } else {
+        setIdoneidad(null);
+        setMessage({ type: "error", text: apiError(err, "Ocurrió un error.") });
+      }
     } finally {
       setBusy(false);
     }
   };
+
+  const confirmarExcepcion = () => submit("buy", { justification: justificacion.trim(), client_acknowledged: confirmaCliente });
 
   const cancelOrder = async (orderId) => {
     try {
@@ -314,6 +332,47 @@ export default function Trading({ section, client }) {
         </button>
       </div>
       {message && <p className={message.type === "ok" ? "datil-success" : "datil-error"}>{message.text}</p>}
+
+      {idoneidad && (
+        <div className="datil-notice" role="alert">
+          {idoneidad.suitability.bloqueos.length > 0 && (
+            <>
+              <strong>Esta compra no se puede hacer:</strong>
+              <ul>
+                {idoneidad.suitability.bloqueos.map((b) => (
+                  <li key={b.codigo}>
+                    {b.mensaje}
+                    {["SIN_PERFIL", "PERFIL_VENCIDO"].includes(b.codigo) && !client && <> Completa o renueva tu perfil en «Mi perfil de riesgo».</>}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {idoneidad.pide_excepcion && (
+            <>
+              <strong>Esta compra no va con tu perfil:</strong>
+              <ul>
+                {idoneidad.suitability.advertencias.map((a) => <li key={a.codigo}>{a.mensaje}</li>)}
+              </ul>
+              <p>Si aun así quieres comprar, explica el motivo y confirma que el cliente está enterado. Queda registrado.</p>
+              <label>
+                Motivo (mínimo 10 caracteres)
+                <textarea rows={2} value={justificacion} onChange={(e) => setJustificacion(e.target.value)} />
+              </label>
+              <label>
+                <input type="checkbox" checked={confirmaCliente} onChange={(e) => setConfirmaCliente(e.target.checked)} />
+                El cliente fue informado de estas advertencias y acepta continuar
+              </label>
+              <div className="datil-actions">
+                <button className="datil-btn datil-btn-primary" disabled={busy || justificacion.trim().length < 10 || !confirmaCliente} onClick={confirmarExcepcion}>
+                  Comprar de todos modos
+                </button>
+                <button className="datil-btn datil-btn-secondary" onClick={() => setIdoneidad(null)}>Cancelar</button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       {historyError && <p className="datil-error" role="alert">{historyError}</p>}
 
