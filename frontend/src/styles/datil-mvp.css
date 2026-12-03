@@ -1,0 +1,62 @@
+/* Pantallas del MVP (perfil, rendimiento, monitoreo, operaciones): solo lo que el tema base no trae. */
+
+.datil-notice {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  border: 1px solid var(--datil-border);
+  border-left: 4px solid var(--datil-accent);
+  background: color-mix(in srgb, var(--datil-accent) 8%, var(--datil-surface));
+  color: var(--datil-text);
+  font-size: 0.9rem;
+}
+.datil-notice ul { margin: 0.4rem 0 0.6rem 1.2rem; padding: 0; }
+
+.datil-field-block {
+  border: 0;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  min-width: 0;
+}
+.datil-field-block legend {
+  padding: 0;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--datil-text);
+}
+.datil-field-block .datil-form-row { margin-bottom: 0; }
+
+/* Casillas y radios con su texto en una línea, sin las mayúsculas pequeñas de las etiquetas de formulario. */
+.datil-form-row .datil-check,
+.datil-field-block label,
+.datil-notice label.datil-check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 0.9rem;
+  font-weight: 400;
+  color: var(--datil-text);
+}
+.datil-field-block input[type="radio"],
+.datil-field-block input[type="checkbox"],
+.datil-check input { width: auto; padding: 0; }
+
+.datil-prio {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border-radius: 4px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.datil-prio-critica { color: var(--datil-down); background: color-mix(in srgb, var(--datil-down) 18%, transparent); }
+.datil-prio-alta { color: var(--datil-down); background: color-mix(in srgb, var(--datil-down) 9%, transparent); }
+.datil-prio-media { color: var(--datil-accent-text); background: color-mix(in srgb, var(--datil-accent) 18%, transparent); }
+.datil-prio-baja { color: var(--datil-text-muted); background: color-mix(in srgb, var(--datil-text-muted) 14%, transparent); }
+
+.datil-hash { font-family: ui-monospace, Consolas, monospace; font-size: 0.78rem; word-break: break-all; }
+.datil-json { width: 100%; font-family: ui-monospace, Consolas, monospace; font-size: 0.82rem; }
