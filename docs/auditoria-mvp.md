@@ -20,7 +20,7 @@ el 10 depende de personas y no se puede cerrar con código.** Abajo, requisito p
 | 08 | Tableros y reportes por tipo de usuario con fecha de corte | `utils/tablero`, `modules/tablero`, `frontend/.../Tablero.jsx`, reporte exportable con huella | `test_tablero`, `test_tablero_api` | — |
 | 09 | Consulta histórica y comparación de periodos | `utils/comparacion`, `modules/history` | `test_comparacion`, `test_comparacion_api` | — |
 | 10 | Auditoría de accesos, cambios, cálculos, cargas, alertas y acciones; inmutable, consultable y exportable | `utils/audit`, `db/auditoria`, `modules/audit_log`; tablas de evidencia de solo inserción | `test_auditoria_api` y las pruebas de cada módulo | — |
-| 11 | Notificar por canales autorizados con preferencias, plantillas, consentimiento y trazabilidad de entrega | `utils/entrega`, `utils/notifications`, `envios_aviso`, preferencia por usuario | `test_entrega`, `test_entrega_api` | La plantilla es una por regla; Telegram no se probó contra el servicio real |
+| 11 | Notificar por canales autorizados con preferencias, plantillas, consentimiento y trazabilidad de entrega | `utils/entrega`, `utils/notifications`, `utils/avisos_correo`, `seguridad/correo`, `envios_aviso`, preferencia por usuario y por canal (bandeja, Telegram, correo) | `test_entrega`, `test_entrega_api`, `test_correo_aviso`, `test_incidentes_api` | La plantilla es una por regla. **Telegram y el correo solo se probaron con simulaciones**, no contra el servicio real; el correo necesita `SMTP_HOST` y `SMTP_FROM` (y `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_PORT`, `SMTP_SSL` según el proveedor) y que la persona tenga su correo comprobado en Mi cuenta |
 | 12 | Catálogos, metodologías, calendarios, monedas, reglas y parámetros con autorización, vigencia, versionado y responsable | `utils/catalogos` (metodologías), `utils/monedas`, calendario de días inhábiles | `test_catalogos`, `test_catalogs_api`, `test_monedas`, `test_monedas_api` | La autorización es "solo el administrador" con justificación; no se exige que quien propone y quien aprueba sean personas distintas |
 
 ## 2. Criterios de aceptación
@@ -41,11 +41,12 @@ el 10 depende de personas y no se puede cerrar con código.** Abajo, requisito p
 ## 3. Pendientes reales
 
 1. Firma y aceptación de usuarios clave (criterio 10) y aprobación de los objetivos de servicio (criterio 9).
-2. Respaldos programados y ensayo de restauración; política de retención; cifrado del volumen y TLS en el despliegue.
-3. Varias cuentas y portafolios por cliente (hoy una).
-4. Costos de transacción en el rendimiento.
-5. Separar quien propone y quien aprueba un cambio de metodología o de moneda.
-6. Prueba de carga con usuarios concurrentes.
+2. Probar Telegram y el correo contra los servicios reales (un aviso de prueba por canal) y dejar configurado el SMTP en el despliegue.
+3. Respaldos programados y ensayo de restauración; política de retención; cifrado del volumen y TLS en el despliegue.
+4. Varias cuentas y portafolios por cliente (hoy una).
+5. Costos de transacción en el rendimiento.
+6. Separar quien propone y quien aprueba un cambio de metodología o de moneda.
+7. Prueba de carga con usuarios concurrentes.
 
 ## 4. Calidad del código nuevo
 
