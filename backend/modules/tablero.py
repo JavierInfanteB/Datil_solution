@@ -97,7 +97,8 @@ def _operacion(ahora):
         estado_integraciones = {"ventana_horas": parametros["ventana_horas"],
                                 "fuentes": integraciones.estado_fuentes(integraciones_repo.resumen(parametros["ventana_horas"]), parametros)}
     return {"sla": ciclo_alerta.resumen_sla(alertas_repo.listar("todas"), ahora), "ultima_conciliacion": repo.ultima_conciliacion(),
-            "ultima_carga": repo.ultima_carga(), "integraciones": estado_integraciones, "metodologias": repo.metodologias_vigentes()}
+            "ultima_carga": repo.ultima_carga(), "integraciones": estado_integraciones, "metodologias": repo.metodologias_vigentes(),
+            "incidentes_abiertos": integraciones_repo.incidentes_abiertos()}
 
 
 @tablero_bp.route("", methods=["GET"])

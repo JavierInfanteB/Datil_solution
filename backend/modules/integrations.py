@@ -24,4 +24,5 @@ def status():
     horas = parametros["ventana_horas"]
     return jsonify(plano({"ventana_horas": horas, "metodologia": limites["version"],
                           "fuentes": integraciones.estado_fuentes(repo.resumen(horas), parametros),
-                          "fallas": repo.ultimas_fallas(horas)}))
+                          "fallas": repo.ultimas_fallas(horas), "incidentes_abiertos": repo.incidentes_abiertos(),
+                          "incidentes": repo.incidentes()}))

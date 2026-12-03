@@ -11,7 +11,7 @@ from flask_cors import CORS
 from config import Config, DEMO_READONLY
 from routes import register_routes
 import db
-from db import integraciones as integraciones_repo
+from modules import vigilancia
 from utils import reintentos
 
 
@@ -21,7 +21,7 @@ def create_app():
     CORS(app, origins=Config.CORS_ORIGINS, supports_credentials=True,
          expose_headers=["Content-Disposition", "X-Content-SHA256", "X-Row-Count"])  # el navegador solo lee estos encabezados de la exportacion si se exponen
     db.init_app(app)
-    reintentos.registrador = integraciones_repo.registrar  # cada llamada a Banxico o Yahoo queda registrada
+    reintentos.registrador = vigilancia.registrar_y_vigilar  # cada llamada a Banxico o Yahoo queda registrada y, si cambia el estado de la fuente, abre o cierra un incidente
     register_routes(app)
 
     if DEMO_READONLY:
