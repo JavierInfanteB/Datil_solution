@@ -6,19 +6,23 @@ Vigilar nunca rompe la llamada que se esta registrando: reintentos ya ignora los
 """
 from db import integraciones as repo
 from db import valoracion as metodologias
-from utils import integraciones, telegram
-from utils.notifications import telegram_chat
+from utils import avisos_correo, entrega, integraciones, telegram
+from utils.notifications import correo_de, preferencias, telegram_chat
 
 
 def _notificar(texto):
-    """Telegram a cada administrador que lo haya enlazado; devuelve a cuantos se les mando."""
-    enviados = 0
+    """Telegram y correo a cada administrador activo que los tenga y no los haya apagado; devuelve a cuantos se les aviso por algun canal."""
+    avisados = 0
     for admin in repo.administradores():
-        chat = telegram_chat(admin)
-        if chat and telegram.enabled():
+        chat, destino = telegram_chat(admin), correo_de(admin)
+        canales = entrega.canales(preferencias(admin), tiene_telegram=chat is not None and telegram.enabled(),
+                                  tiene_correo=destino is not None and avisos_correo.enabled())
+        if "telegram" in canales:
             telegram.send(chat, f"Datil Solutions · Integraciones\n\n{texto}")
-            enviados += 1
-    return enviados
+        if "correo" in canales:
+            avisos_correo.send(destino, "Integraciones externas", texto)
+        avisados += len(canales) > 1        # "web" siempre va en la lista: solo cuenta si hubo un canal externo
+    return avisados
 
 
 def vigilar(fuente):

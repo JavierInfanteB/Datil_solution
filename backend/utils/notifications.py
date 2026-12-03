@@ -4,7 +4,7 @@ from db.connection import iso
 
 from flask import current_app
 
-from utils import cifrado, entrega, telegram
+from utils import avisos_correo, cifrado, entrega, telegram
 
 KINDS = ("aviso", "riesgo", "accion")  # aviso general, alerta de riesgo, accion sugerida
 ALERT = "alerta"  # lo genera el sistema cuando se cumple una alerta del cliente; el consultor no lo manda
@@ -46,13 +46,27 @@ def telegram_chat(username):
         return None  # sin clave, con otra clave o alterado: no se manda nada
 
 
+def correo_de(username):
+    """Correo registrado del usuario activo, o None. Es el mismo que usa para el segundo paso de acceso."""
+    row = c.fetch_one("SELECT correo FROM usuarios WHERE usuario = %s AND estado = 'activo'", (username,))
+    return row["correo"] if row and row["correo"] else None
+
+
+def canales_de(username):
+    """(canales, chat de Telegram, correo) por los que hoy se le puede avisar a `username`."""
+    chat, destino = telegram_chat(username), correo_de(username)
+    canales = entrega.canales(preferencias(username), tiene_telegram=chat is not None and telegram.enabled(),
+                              tiene_correo=destino is not None and avisos_correo.enabled())
+    return canales, chat, destino
+
+
 def add(recipient, sender, kind, title, message, event_id=None):
     """Guarda un aviso de `sender` (dict con username y name) para el usuario `recipient`. El sistema no tiene fila de usuario."""
     row = c.fetch_one(
         "INSERT INTO avisos (cliente_id, de_usuario_id, tipo, titulo, mensaje, evento_alerta_id) "
         "VALUES ((SELECT id FROM usuarios WHERE usuario = %s), (SELECT id FROM usuarios WHERE usuario = %s), %s, %s, %s, %s) "
         "RETURNING uid", (recipient, sender["username"], kind, title, message, event_id))
-    _entregar(recipient, row["uid"], f"{title}\n\n{message}\n\n{sender['name']} · Datil Solutions")
+    _entregar(recipient, row["uid"], title, f"{title}\n\n{message}\n\n{sender['name']} · Datil Solutions")
     return _item(c.fetch_one(SQL + " WHERE a.uid = %s", (row["uid"],)))
 
 
@@ -75,21 +89,27 @@ def _asentar(aviso_uid, canal, ok, error=None):
               (aviso_uid, canal, estado, estado, detalle))
 
 
-def _entregar(recipient, aviso_uid, texto):
+def _constancia(aviso_uid, canal):
+    """Funcion que el hilo de envio llama al terminar para asentar si el canal entrego el aviso."""
+    app = current_app._get_current_object()
+
+    def al_terminar(ok, error):
+        with app.app_context():   # el envio termina en otro hilo, fuera de la peticion
+            _asentar(aviso_uid, canal, ok, error)
+
+    return al_terminar
+
+
+def _entregar(recipient, aviso_uid, titulo, texto):
     """Manda el aviso por los canales que corresponden y deja constancia de cada envio (RF-11).
 
-    La bandeja web ya lo tiene; Telegram solo si el usuario lo enlazo y no lo desactivo, y su resultado se asienta cuando se sabe."""
-    chat = telegram_chat(recipient)
-    usados = entrega.canales(preferencias(recipient), tiene_telegram=chat is not None and telegram.enabled())
+    La bandeja web ya lo tiene; Telegram y correo solo si el usuario los tiene y no los desactivo, y su resultado se asienta cuando se sabe."""
+    usados, chat, destino = canales_de(recipient)
     _asentar(aviso_uid, "web", True)
     if "telegram" in usados:
-        app = current_app._get_current_object()
-
-        def al_terminar(ok, error):
-            with app.app_context():   # el envio termina en otro hilo, fuera de la peticion
-                _asentar(aviso_uid, "telegram", ok, error)
-
-        telegram.send(chat, texto, al_terminar)
+        telegram.send(chat, texto, _constancia(aviso_uid, "telegram"))
+    if "correo" in usados:
+        avisos_correo.send(destino, titulo, texto, _constancia(aviso_uid, "correo"))
 
 
 def mark_read(recipient, notification_id):
