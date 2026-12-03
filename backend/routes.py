@@ -16,6 +16,7 @@ from modules.portfolio import portfolio_bp
 from modules.reconciliation import reconciliation_bp
 from modules.risk import risk_bp
 from modules.suitability import suitability_bp
+from modules.tablero import tablero_bp
 from modules.trading import trading_bp
 from modules.users import users_bp
 from modules.valuation import valuation_bp
@@ -46,3 +47,4 @@ def register_routes(app):
     app.register_blueprint(catalogs_bp)
     app.register_blueprint(audit_log_bp)
     app.register_blueprint(integrations_bp)
+    app.register_blueprint(tablero_bp)

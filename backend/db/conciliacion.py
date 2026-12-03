@@ -87,3 +87,14 @@ def estado_cliente(usuario):
         "SELECT COUNT(*) AS n FROM conciliacion_excepciones e JOIN usuarios u ON u.id = e.usuario_id"
         " WHERE e.conciliacion_id = %s AND u.usuario = %s AND e.severidad = 'critica'", (corrida["id"], usuario))["n"]
     return conciliacion.estado_publicacion(corrida["ejecutada_en"], criticas)
+
+
+def estados_clientes(usuarios):
+    """{usuario: estado de publicacion} de varios clientes con la conciliacion mas reciente (una sola consulta de criticas)."""
+    corrida = c.fetch_one(CORRIDA_SQL + " ORDER BY k.ejecutada_en DESC, k.id DESC LIMIT 1")
+    if corrida is None:
+        return {u: conciliacion.estado_publicacion(None, 0) for u in usuarios}
+    criticas = {f["usuario"]: f["n"] for f in c.fetch_all(
+        "SELECT u.usuario, COUNT(*) AS n FROM conciliacion_excepciones e JOIN usuarios u ON u.id = e.usuario_id"
+        " WHERE e.conciliacion_id = %s AND e.severidad = 'critica' GROUP BY u.usuario", (corrida["id"],))}
+    return {u: conciliacion.estado_publicacion(corrida["ejecutada_en"], criticas.get(u, 0)) for u in usuarios}
