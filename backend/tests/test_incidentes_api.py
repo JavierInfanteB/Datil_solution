@@ -101,6 +101,29 @@ class IncidentesApiTest(unittest.TestCase):
         fila = self.dueno.execute("SELECT llamadas, fallidas, tasa_fallas_pct, notificados FROM integraciones_incidentes").fetchone()
         self.assertEqual((fila["llamadas"], fila["fallidas"], float(fila["tasa_fallas_pct"]), fila["notificados"]), (1, 1, 100.0, 1))
 
+    def test_el_administrador_con_correo_registrado_recibe_el_incidente_tambien_por_correo(self):
+        correos = []
+        with mock.patch("modules.vigilancia.avisos_correo.enabled", return_value=True),                 mock.patch("modules.vigilancia.avisos_correo.send", side_effect=lambda destino, titulo, texto, al_terminar=None: correos.append((destino, titulo, texto))),                 mock.patch("modules.vigilancia.correo_de", side_effect=lambda admin: {"root": "root@datil.mx", "zeta": "zeta@datil.mx"}.get(admin)):
+            self.llamar(falla=True)
+        self.assertEqual([c[0] for c in correos], ["root@datil.mx"])               # el suspendido no recibe nada
+        self.assertIn("Yahoo Finance", correos[0][2])
+        self.assertIn("Integraciones", correos[0][1])
+        self.assertEqual(self.dueno.execute("SELECT notificados FROM integraciones_incidentes").fetchone()["notificados"], 1)
+
+    def test_un_administrador_con_telegram_y_correo_cuenta_una_sola_vez(self):
+        with mock.patch("modules.vigilancia.avisos_correo.enabled", return_value=True),                 mock.patch("modules.vigilancia.avisos_correo.send"),                 mock.patch("modules.vigilancia.correo_de", return_value="root@datil.mx"):
+            self.llamar(falla=True)
+        self.assertEqual(self.dueno.execute("SELECT notificados FROM integraciones_incidentes").fetchone()["notificados"], 1)
+        self.assertEqual(len(self.mensajes), 1)
+
+    def test_si_el_administrador_apago_un_canal_no_se_le_manda_por_ese_canal(self):
+        self.dueno.execute("INSERT INTO preferencias_alerta (usuario_id, canal, activa) VALUES (%s, 'telegram', FALSE)", (self.ids["root"],))
+        self.addCleanup(lambda: self.dueno.execute("DELETE FROM preferencias_alerta"))
+        correos = []
+        with mock.patch("modules.vigilancia.avisos_correo.enabled", return_value=True),                 mock.patch("modules.vigilancia.avisos_correo.send", side_effect=lambda *a, **k: correos.append(a)),                 mock.patch("modules.vigilancia.correo_de", return_value="root@datil.mx"):
+            self.llamar(falla=True)
+        self.assertEqual((self.mensajes, len(correos)), ([], 1))
+
     def test_si_nadie_enlazo_telegram_el_incidente_igual_queda_registrado(self):
         with mock.patch("modules.vigilancia.telegram_chat", return_value=None):
             self.llamar(falla=True)

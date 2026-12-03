@@ -72,6 +72,8 @@ class EntregaApiTest(unittest.TestCase):
         self.dueno.execute("TRUNCATE envios_aviso, avisos, preferencias_alerta, auditoria_general RESTART IDENTITY CASCADE")
         self.dueno.execute("SET session_replication_role = origin")
         self.llamadas_telegram = []
+        self.correos_enviados = []
+        self.dueno.execute("UPDATE usuarios SET correo = NULL")
 
     def telegram(self, enlazado=True, entrega_ok=True):
         """Simula el bot: enlazado o no, y si Telegram acepta o rechaza el mensaje."""
@@ -83,6 +85,42 @@ class EntregaApiTest(unittest.TestCase):
                    mock.patch("utils.notifications.telegram_chat", return_value="123" if enlazado else None),
                    mock.patch("utils.telegram._call", side_effect=llamada),
                    mock.patch("utils.telegram.threading.Thread", HiloInmediato))
+        for p in parches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def correo(self, registrado=True, entrega_ok=True):
+        """Simula el SMTP: con o sin correo registrado, y si el servidor acepta o rechaza el mensaje."""
+        import smtplib
+        from seguridad import politica
+        enviados = self.correos_enviados
+        ok = entrega_ok
+
+        class Servidor:
+            def __init__(self, *a, **k):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def starttls(self, context=None):
+                pass
+
+            def login(self, *a):
+                pass
+
+            def send_message(self, mensaje):
+                if not ok:
+                    raise smtplib.SMTPRecipientsRefused({})
+                enviados.append(mensaje)
+
+        self.dueno.execute("UPDATE usuarios SET correo = %s WHERE usuario = 'beto'", ("beto@dominio.com" if registrado else None,))
+        parches = (mock.patch.object(politica, "SMTP_HOST", "smtp.prueba.mx"), mock.patch.object(politica, "SMTP_FROM", "avisos@datil.mx"),
+                   mock.patch.object(politica, "SMTP_USER", ""), mock.patch("smtplib.SMTP", Servidor),
+                   mock.patch("utils.avisos_correo.threading.Thread", HiloInmediato))
         for p in parches:
             p.start()
             self.addCleanup(p.stop)
@@ -149,18 +187,74 @@ class EntregaApiTest(unittest.TestCase):
     def test_las_preferencias_por_defecto_y_el_cambio_queda_auditado(self):
         self.telegram()
         r = self.cliente.get("/api/notifications/preferences", headers=self.autorizacion("beto")).get_json()
-        self.assertEqual(r, {"web": True, "telegram": True, "telegram_linked": True})
+        self.assertEqual((r["web"], r["telegram"], r["telegram_linked"], r["correo"], r["correo_registrado"]), (True, True, True, True, False))
         self.cliente.put("/api/notifications/preferences", headers=self.autorizacion("beto"), json={"telegram": False})
         registro = self.dueno.execute("SELECT usuario_id, despues FROM auditoria_general WHERE accion = 'preferencias_notificacion'").fetchone()
         self.assertEqual((registro["usuario_id"], registro["despues"]), (self.ids["beto"], {"telegram": False}))
 
     def test_preferencias_invalidas_se_rechazan_y_solo_el_cliente_las_usa(self):
-        for cuerpo in ({}, {"sms": True}, {"telegram": "si"}, {"web": False}):
+        for cuerpo in ({}, {"sms": True}, {"telegram": "si"}, {"correo": "si"}, {"web": False}):
             r = self.cliente.put("/api/notifications/preferences", headers=self.autorizacion("beto"), json=cuerpo)
             self.assertEqual(r.status_code, 400, cuerpo)
         self.assertEqual(self.cliente.get("/api/notifications/preferences", headers=self.autorizacion("ana")).status_code, 403)
         self.assertEqual(self.cliente.put("/api/notifications/preferences", headers=self.autorizacion("root"), json={"telegram": False}).status_code, 403)
         self.assertEqual(self.cliente.get("/api/notifications/preferences").status_code, 401)
+
+
+    # --- correo
+    def test_con_correo_registrado_el_aviso_se_manda_y_se_asienta(self):
+        self.correo()
+        self.avisar()
+        self.assertEqual(self.envios(), [("web", "enviado"), ("correo", "enviado")])
+        (m,) = self.correos_enviados
+        self.assertEqual(m["To"], "beto@dominio.com")
+        self.assertIn("Revisa tu cartera", m["Subject"])
+        self.assertIn("Tu cartera se concentra en un emisor", m.get_content())
+
+    def test_telegram_y_correo_van_juntos_y_cada_uno_deja_su_constancia(self):
+        self.telegram()
+        self.correo()
+        self.avisar()
+        self.assertEqual(self.envios(), [("web", "enviado"), ("telegram", "enviado"), ("correo", "enviado")])
+        mio = self.cliente.get("/api/notifications", headers=self.autorizacion("beto")).get_json()["items"][0]
+        self.assertEqual([e["canal"] for e in mio["delivery"]], ["web", "telegram", "correo"])
+
+    def test_si_el_servidor_de_correo_rechaza_queda_fallido_y_el_aviso_sigue_en_la_bandeja(self):
+        self.correo(entrega_ok=False)
+        r = self.avisar()
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(self.envios(), [("web", "enviado"), ("correo", "fallido")])
+        fila = self.dueno.execute("SELECT enviado_en, error FROM envios_aviso WHERE canal = 'correo'").fetchone()
+        self.assertIsNone(fila["enviado_en"])
+        self.assertTrue(fila["error"])
+        self.assertNotIn("smtp", fila["error"].lower())
+
+    def test_sin_correo_registrado_o_sin_smtp_no_se_intenta(self):
+        self.correo(registrado=False)
+        self.avisar()
+        self.assertEqual((self.envios(), self.correos_enviados), ([("web", "enviado")], []))
+
+    def test_sin_servidor_de_correo_configurado_no_se_intenta(self):
+        self.dueno.execute("UPDATE usuarios SET correo = 'beto@dominio.com' WHERE usuario = 'beto'")
+        self.avisar()
+        self.assertEqual(self.envios(), [("web", "enviado")])
+
+    def test_si_el_usuario_apago_el_correo_no_se_le_manda_y_telegram_sigue(self):
+        self.telegram()
+        self.correo()
+        r = self.cliente.put("/api/notifications/preferences", headers=self.autorizacion("beto"), json={"correo": False})
+        self.assertEqual((r.status_code, r.get_json()["correo"], r.get_json()["telegram"]), (200, False, True))
+        self.avisar()
+        self.assertEqual((self.envios(), self.correos_enviados), ([("web", "enviado"), ("telegram", "enviado")], []))
+
+    def test_las_preferencias_dicen_si_hay_correo_registrado_sin_mostrarlo_completo(self):
+        self.correo()
+        r = self.cliente.get("/api/notifications/preferences", headers=self.autorizacion("beto")).get_json()
+        self.assertEqual((r["correo"], r["correo_registrado"], r["correo_disponible"], r["correo_enmascarado"]), (True, True, True, "b***@d***.com"))
+        self.assertNotIn("beto@dominio.com", str(r))
+        self.dueno.execute("UPDATE usuarios SET correo = NULL")
+        r = self.cliente.get("/api/notifications/preferences", headers=self.autorizacion("beto")).get_json()
+        self.assertEqual((r["correo_registrado"], r["correo_enmascarado"]), (False, None))
 
 
 if __name__ == "__main__":
