@@ -54,3 +54,11 @@ def _posicion(fila, tipos_de_cambio):
         "moneda": moneda, "tipo_cambio": Decimal(str(tipos_de_cambio.get(moneda, 1))),
         "valor_mxn": valor, "fuente_precio": FUENTE_ACCIONES, "base_valuacion": "mercado",
     }
+
+
+def marcar_conciliacion(corte, estado):
+    """Un corte con diferencias de conciliacion sin resolver no es de calidad completa: queda parcial y lo dice en su nota."""
+    if estado["estado"] != "con_diferencias":
+        return corte
+    aviso = f"Con {estado['criticas']} diferencia(s) de conciliación sin resolver"
+    return {**corte, "calidad": "parcial", "nota": f"{corte['nota']}. {aviso}" if corte["nota"] else aviso}

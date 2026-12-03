@@ -3,6 +3,7 @@
 Las conciliaciones y sus excepciones son de solo insercion: cada corrida queda guardada tal como se encontro.
 """
 from db import connection as c
+from utils import conciliacion
 
 
 def transacciones_acciones():
@@ -75,3 +76,14 @@ def leer(corrida_id):
         " FROM conciliacion_excepciones e JOIN usuarios u ON u.id = e.usuario_id WHERE e.conciliacion_id = %s ORDER BY e.id",
         (corrida_id,))
     return corrida
+
+
+def estado_cliente(usuario):
+    """Estado de publicacion de los datos del cliente segun la conciliacion mas reciente (ver utils/conciliacion)."""
+    corrida = c.fetch_one(CORRIDA_SQL + " ORDER BY k.ejecutada_en DESC, k.id DESC LIMIT 1")
+    if corrida is None:
+        return conciliacion.estado_publicacion(None, 0)
+    criticas = c.fetch_one(
+        "SELECT COUNT(*) AS n FROM conciliacion_excepciones e JOIN usuarios u ON u.id = e.usuario_id"
+        " WHERE e.conciliacion_id = %s AND u.usuario = %s AND e.severidad = 'critica'", (corrida["id"], usuario))["n"]
+    return conciliacion.estado_publicacion(corrida["ejecutada_en"], criticas)

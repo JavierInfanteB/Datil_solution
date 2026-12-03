@@ -11,6 +11,7 @@ from datetime import date, datetime, timezone
 
 from flask import Blueprint, g, jsonify, request
 
+from db import conciliacion as conciliaciones
 from db import valoracion as repo
 from modules.portfolio import build_portfolio_view
 from utils import audit, comparacion, cortes, rendimiento
@@ -42,6 +43,7 @@ def generate_cut():
 
     # Solo lectura: valuar no debe cobrar cupones ni ejecutar ordenes (ver build_portfolio_view).
     corte = cortes.armar_corte(build_portfolio_view(username, settle=False), datetime.now(timezone.utc).date())
+    corte = cortes.marcar_conciliacion(corte, conciliaciones.estado_cliente(username))
     corte_id = repo.guardar_corte(username, corte, metodologia["id"], g.current_user["id"])
     if corte_id is None:
         return jsonify({"error": "Ya existe el corte de hoy con la metodología vigente"}), 409
