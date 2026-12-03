@@ -11,7 +11,6 @@ from datetime import date
 from utils import perfil_riesgo
 
 PRIORIDADES = ("critica", "alta", "media", "baja")
-CERO = 0.0
 
 
 def _alerta(regla, clave, prioridad, mensaje, valor, umbral):
@@ -75,7 +74,7 @@ def _caida(total, serie, hoy, limites):
     if not historia:
         return []
     pico = max(max(float(v) for v in historia), total)
-    caida = round((total / pico - 1) * 100, 2) if pico > 0 else CERO
+    caida = round((total / pico - 1) * 100, 2)   # total > 0 (evaluar no llega aqui sin patrimonio), asi que pico > 0
     umbral = limites["caida_maxima_pct"]
     if caida > umbral:
         return []
