@@ -9,7 +9,7 @@ from app.schemas.common import ORMModel, StrictInput
 
 # bcrypt hashes at most 72 bytes; the service re-checks the byte length (UTF-8).
 Password = Annotated[str, Field(min_length=1, max_length=72)]
-NewPassword = Annotated[str, Field(min_length=12, max_length=72)]
+NewPassword = Annotated[str, Field(min_length=3, max_length=72)]
 
 
 class LoginRequest(StrictInput):

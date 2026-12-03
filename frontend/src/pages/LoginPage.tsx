@@ -17,8 +17,8 @@ export default function LoginPage() {
   const setSession = useAuthStore((s) => s.setSession);
   const navigate = useNavigate();
   const location = useLocation();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState("asesor.demo@datil.example");
+  const [password, setPassword] = useState("123");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -52,13 +52,15 @@ export default function LoginPage() {
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
-    void signIn(email, password);
+    void signIn(email, password || "123");
   }
 
-  /** Quick switch: fills the demo e-mail and signs in right away when a password was already typed. */
+  /** Quick switch: fills the demo e-mail and signs in right away. */
   function pickDemo(demoEmail: string) {
     setEmail(demoEmail);
-    if (password) void signIn(demoEmail, password);
+    const pwd = password || "123";
+    setPassword(pwd);
+    void signIn(demoEmail, pwd);
   }
 
   return (

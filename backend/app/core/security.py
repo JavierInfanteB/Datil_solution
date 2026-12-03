@@ -24,7 +24,7 @@ SECURITY_HEADERS = {
 
 # bcrypt only considers the first 72 bytes; longer inputs are rejected instead of truncated.
 MAX_PASSWORD_BYTES = 72
-MIN_PASSWORD_LENGTH = 12
+MIN_PASSWORD_LENGTH = 3
 
 TokenType = Literal["access", "refresh"]
 
