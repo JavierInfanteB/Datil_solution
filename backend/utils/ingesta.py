@@ -50,6 +50,31 @@ def _separador(encabezado):
     return mejor if cuentas[mejor] else ","
 
 
+def _recorrer_csv(texto, primera, resultado):
+    """Llena `resultado` con las filas del CSV; False si se corto por exceso de filas o por formato roto."""
+    lector, encabezado = csv.reader(io.StringIO(texto, newline=""), delimiter=_separador(primera)), None
+    try:
+        for celdas in lector:
+            if not any(c.strip() for c in celdas):
+                continue
+            if encabezado is None:
+                encabezado = [c.strip().lower() for c in celdas]
+                continue
+            if resultado["total"] >= MAX_FILAS:
+                resultado["errores"].append(_error(0, None, f"El archivo excede {MAX_FILAS} filas"))
+                return False
+            resultado["total"] += 1
+            if len(celdas) != len(encabezado):
+                resultado["errores"].append(_error(lector.line_num, None, f"Se esperaban {len(encabezado)} columnas y hay {len(celdas)}"))
+                continue
+            valores = {nombre: c.strip() for nombre, c in zip(encabezado, celdas) if c.strip() != ""}
+            resultado["filas"].append((lector.line_num, valores))
+    except csv.Error:
+        resultado["errores"].append(_error(lector.line_num, None, "Contenido CSV mal formado"))
+        return False
+    return True
+
+
 def _leer_csv(contenido):
     resultado = {"filas": [], "errores": [], "total": 0}
     try:
@@ -61,28 +86,7 @@ def _leer_csv(contenido):
     if primera is None:
         resultado["errores"].append(_error(0, None, "El archivo está vacío"))
         return resultado
-
-    lector, encabezado = csv.reader(io.StringIO(texto, newline=""), delimiter=_separador(primera)), None
-    try:
-        for celdas in lector:
-            if not any(c.strip() for c in celdas):
-                continue
-            if encabezado is None:
-                encabezado = [c.strip().lower() for c in celdas]
-                continue
-            if resultado["total"] >= MAX_FILAS:
-                resultado["errores"].append(_error(0, None, f"El archivo excede {MAX_FILAS} filas"))
-                return resultado
-            resultado["total"] += 1
-            if len(celdas) != len(encabezado):
-                resultado["errores"].append(_error(lector.line_num, None, f"Se esperaban {len(encabezado)} columnas y hay {len(celdas)}"))
-                continue
-            valores = {nombre: c.strip() for nombre, c in zip(encabezado, celdas) if c.strip() != ""}
-            resultado["filas"].append((lector.line_num, valores))
-    except csv.Error:
-        resultado["errores"].append(_error(lector.line_num, None, "Contenido CSV mal formado"))
-        return resultado
-    if resultado["total"] == 0:
+    if _recorrer_csv(texto, primera, resultado) and resultado["total"] == 0:
         resultado["errores"].append(_error(0, None, "El archivo no contiene filas de datos"))
     return resultado
 
@@ -91,23 +95,28 @@ def _rechazar_constante(_):
     raise ValueError("No se admiten números no finitos")
 
 
-def _leer_json(contenido):
-    resultado = {"filas": [], "errores": [], "total": 0}
+def _arreglo_json(contenido):
+    """(arreglo de filas, None) o (None, mensaje de error)."""
     try:
         datos = json.loads(contenido, parse_float=Decimal, parse_constant=_rechazar_constante)
     except (ValueError, RecursionError):
-        resultado["errores"].append(_error(0, None, "JSON inválido"))
-        return resultado
+        return None, "JSON inválido"
     if isinstance(datos, dict) and set(datos) == {"rows"}:
         datos = datos["rows"]
     if not isinstance(datos, list):
-        resultado["errores"].append(_error(0, None, "El JSON debe ser un arreglo de filas o un objeto con un arreglo 'rows'"))
-        return resultado
+        return None, "El JSON debe ser un arreglo de filas o un objeto con un arreglo 'rows'"
     if not datos:
-        resultado["errores"].append(_error(0, None, "El archivo no contiene filas de datos"))
-        return resultado
+        return None, "El archivo no contiene filas de datos"
     if len(datos) > MAX_FILAS:
-        resultado["errores"].append(_error(0, None, f"El archivo excede {MAX_FILAS} filas"))
+        return None, f"El archivo excede {MAX_FILAS} filas"
+    return datos, None
+
+
+def _leer_json(contenido):
+    resultado = {"filas": [], "errores": [], "total": 0}
+    datos, error = _arreglo_json(contenido)
+    if error:
+        resultado["errores"].append(_error(0, None, error))
         return resultado
     resultado["total"] = len(datos)
     for numero, item in enumerate(datos, start=1):
@@ -241,25 +250,31 @@ ESQUEMAS = {
 TIPOS = tuple(ESQUEMAS)
 
 
+def _validar_fila(esquema, numero, crudas, ahora):
+    """(fila normalizada, problemas) de una fila cruda: se reportan todos sus problemas, no solo el primero."""
+    fila, problemas = {}, []
+    for campo, (parsear, obligatorio) in esquema["campos"].items():
+        if campo not in crudas:
+            if obligatorio:
+                problemas.append(_error(numero, campo, "Campo obligatorio"))
+            continue
+        try:
+            fila[campo] = parsear(crudas[campo], ahora)
+        except ValueError as exc:
+            problemas.append(_error(numero, campo, str(exc)))
+    problemas += [_error(numero, extra, "Columna desconocida") for extra in crudas if extra not in esquema["campos"]]
+    if not problemas and "reglas" in esquema:
+        problemas += [_error(numero, campo, mensaje) for campo, mensaje in esquema["reglas"](fila)]
+    return fila, problemas
+
+
 def validar(tipo, filas, ahora):
     """([(numero, fila normalizada)], [errores]): cada fila se juzga sola y se reportan todos sus problemas."""
     if tipo not in ESQUEMAS:
         raise ValueError(f"Tipo de carga desconocido: {tipo}")
     esquema, validas, errores, vistas = ESQUEMAS[tipo], [], [], {}
     for numero, crudas in filas:
-        fila, problemas = {}, []
-        for campo, (parsear, obligatorio) in esquema["campos"].items():
-            if campo not in crudas:
-                if obligatorio:
-                    problemas.append(_error(numero, campo, "Campo obligatorio"))
-                continue
-            try:
-                fila[campo] = parsear(crudas[campo], ahora)
-            except ValueError as exc:
-                problemas.append(_error(numero, campo, str(exc)))
-        problemas += [_error(numero, extra, "Columna desconocida") for extra in crudas if extra not in esquema["campos"]]
-        if not problemas and "reglas" in esquema:
-            problemas += [_error(numero, campo, mensaje) for campo, mensaje in esquema["reglas"](fila)]
+        fila, problemas = _validar_fila(esquema, numero, crudas, ahora)
         if not problemas:
             clave = tuple(fila[c] for c in esquema["clave"])
             if clave in vistas:

@@ -85,6 +85,13 @@ def _clientes(nombres):
         "SELECT id, usuario, efectivo_mxn FROM usuarios WHERE rol = 'usuario' AND usuario = ANY(%s)", (list(nombres),))}
 
 
+def _saldos_que_no_alcanzan(clientes, neto, primer_retiro):
+    """Un error por cliente cuyo saldo no cubre el neto de la carga, en la fila de su primer retiro."""
+    return [_error(primer_retiro[usuario], "monto_mxn",
+                   f"El saldo de {usuario} no alcanza: tiene {clientes[usuario]['efectivo_mxn']} y el neto de la carga es {delta}")
+            for usuario, delta in neto.items() if clientes[usuario]["efectivo_mxn"] + delta < 0]
+
+
 def preparar_movimientos(filas):
     clientes = _clientes({f["usuario"] for _, f in filas})
     errores = [_error(n, "usuario", f"El cliente {f['usuario']} no existe") for n, f in filas if f["usuario"] not in clientes]
@@ -102,12 +109,7 @@ def preparar_movimientos(filas):
         neto[f["usuario"]] = neto.get(f["usuario"], Decimal(0)) + (f["monto_mxn"] if f["tipo"] == "deposito" else -f["monto_mxn"])
         if f["tipo"] == "retiro":
             primer_retiro.setdefault(f["usuario"], numero)
-    for usuario, delta in neto.items():
-        saldo = clientes[usuario]["efectivo_mxn"]
-        if saldo + delta < 0:
-            errores.append(_error(primer_retiro[usuario], "monto_mxn",
-                                  f"El saldo de {usuario} no alcanza: tiene {saldo} y el neto de la carga es {delta}"))
-    return errores, nuevas
+    return errores + _saldos_que_no_alcanzan(clientes, neto, primer_retiro), nuevas
 
 
 def aplicar_movimientos(nuevas, carga_id, enviado_por):

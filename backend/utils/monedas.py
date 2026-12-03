@@ -13,10 +13,8 @@ def _entero(valor, minimo, maximo):
     return isinstance(valor, int) and not isinstance(valor, bool) and minimo <= valor <= maximo
 
 
-def validar(cuerpo, actual, en_uso=0):
-    """Datos normalizados {codigo, nombre, decimales, activa} del cambio pedido; ValueError con el motivo si no procede.
-
-    `actual` es la version vigente de esa moneda (None si es un alta) y `en_uso` cuantos instrumentos la usan."""
+def _normalizar(cuerpo):
+    """Datos {codigo, nombre, decimales, activa} del cuerpo, o ValueError si alguno no es valido."""
     codigo = cuerpo.get("code")
     if not isinstance(codigo, str) or len(codigo.strip()) != 3 or not codigo.strip().isalpha():
         raise ValueError("code es un código de 3 letras (por ejemplo USD)")
@@ -28,12 +26,23 @@ def validar(cuerpo, actual, en_uso=0):
     if not isinstance(cuerpo.get("active"), bool):
         raise ValueError("active debe ser verdadero o falso")
     catalogos.validar_justificacion(cuerpo.get("justification"))
-    nueva = {"codigo": codigo.strip().upper(), "nombre": nombre.strip(), "decimales": cuerpo["decimals"], "activa": cuerpo["active"]}
+    return {"codigo": codigo.strip().upper(), "nombre": nombre.strip(), "decimales": cuerpo["decimals"], "activa": cuerpo["active"]}
+
+
+def _validar_baja(nueva, en_uso):
+    if nueva["codigo"] == BASE:
+        raise ValueError(f"{BASE} es la moneda base y no se puede dar de baja")
+    if en_uso:
+        raise ValueError(f"No se puede dar de baja: {en_uso} instrumento(s) del catálogo usan {nueva['codigo']}")
+
+
+def validar(cuerpo, actual, en_uso=0):
+    """Datos normalizados {codigo, nombre, decimales, activa} del cambio pedido; ValueError con el motivo si no procede.
+
+    `actual` es la version vigente de esa moneda (None si es un alta) y `en_uso` cuantos instrumentos la usan."""
+    nueva = _normalizar(cuerpo)
     if actual is not None and all(actual[k] == nueva[k] for k in nueva):
         raise ValueError("El cambio no cambia nada respecto de la versión vigente")
     if not nueva["activa"]:
-        if nueva["codigo"] == BASE:
-            raise ValueError(f"{BASE} es la moneda base y no se puede dar de baja")
-        if en_uso:
-            raise ValueError(f"No se puede dar de baja: {en_uso} instrumento(s) del catálogo usan {nueva['codigo']}")
+        _validar_baja(nueva, en_uso)
     return nueva

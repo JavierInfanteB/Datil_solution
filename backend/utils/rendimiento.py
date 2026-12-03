@@ -76,6 +76,45 @@ def _subperiodo(inicio, fin, base, valor_antes_del_flujo, flujo):
     }
 
 
+def _flujos_en_anios(flujos):
+    """[(anios desde el primer flujo, monto)] o None si no puede haber TIR (menos de dos flujos o todos del mismo signo)."""
+    limpios = [(d, float(m)) for d, m in flujos if m != 0]
+    if len(limpios) < 2 or not any(m < 0 for _, m in limpios) or not any(m > 0 for _, m in limpios):
+        return None
+    origen = min(d for d, _ in limpios)
+    return [((d - origen).days / 365.0, m) for d, m in limpios]
+
+
+def _intervalo_con_raiz(vp):
+    """(bajo, alto, vp(bajo), vp(alto)) con la raiz adentro, ampliando `alto` hasta cambiar de signo; None si no se logra."""
+    bajo, alto = TASA_MIN, 1.0
+    f_bajo, f_alto = vp(bajo), vp(alto)
+    while f_bajo * f_alto > 0 and alto < TASA_MAX:
+        alto *= 2
+        f_alto = vp(alto)
+    return None if f_bajo * f_alto > 0 else (bajo, alto, f_bajo, f_alto)
+
+
+def _newton_acotado(vp, pendiente, intervalo):
+    """Newton que se queda dentro del intervalo y cae a biseccion cuando se sale de el."""
+    bajo, alto, f_bajo, f_alto = intervalo
+    tasa = 0.1
+    for _ in range(ITERACIONES_MAX):
+        valor = vp(tasa)
+        if abs(valor) < TOLERANCIA:
+            break
+        if (valor > 0) == (f_bajo > 0):
+            bajo, f_bajo = tasa, valor
+        else:
+            alto, f_alto = tasa, valor
+        derivada = pendiente(tasa)
+        paso = tasa - valor / derivada if derivada else math.nan
+        tasa = paso if bajo < paso < alto else (bajo + alto) / 2.0
+        if alto - bajo < TOLERANCIA:
+            break
+    return tasa
+
+
 def mwr(flujos):
     """TIR anualizada (Act/365) de flujos fechados del inversionista: [(fecha, monto)].
 
@@ -83,11 +122,9 @@ def mwr(flujos):
     achica en cada paso y biseccion cuando Newton se sale de el, asi que siempre termina.
     Devuelve None si no hay solucion (todos los flujos con el mismo signo) o la tasa se sale de limites.
     """
-    limpios = [(d, float(m)) for d, m in flujos if m != 0]
-    if len(limpios) < 2 or not any(m < 0 for _, m in limpios) or not any(m > 0 for _, m in limpios):
+    anios = _flujos_en_anios(flujos)
+    if anios is None:
         return None
-    origen = min(d for d, _ in limpios)
-    anios = [((d - origen).days / 365.0, m) for d, m in limpios]
 
     def vp(tasa):
         return sum(m * (1.0 + tasa) ** (-t) for t, m in anios)
@@ -96,27 +133,10 @@ def mwr(flujos):
         return sum(-t * m * (1.0 + tasa) ** (-t - 1.0) for t, m in anios)
 
     try:
-        bajo, alto = TASA_MIN, 1.0
-        f_bajo, f_alto = vp(bajo), vp(alto)
-        while f_bajo * f_alto > 0 and alto < TASA_MAX:
-            alto *= 2
-            f_alto = vp(alto)
-        if f_bajo * f_alto > 0:
+        intervalo = _intervalo_con_raiz(vp)
+        if intervalo is None:
             return None
-        tasa = 0.1
-        for _ in range(ITERACIONES_MAX):
-            valor = vp(tasa)
-            if abs(valor) < TOLERANCIA:
-                break
-            if (valor > 0) == (f_bajo > 0):
-                bajo, f_bajo = tasa, valor
-            else:
-                alto, f_alto = tasa, valor
-            derivada = pendiente(tasa)
-            paso = tasa - valor / derivada if derivada else math.nan
-            tasa = paso if bajo < paso < alto else (bajo + alto) / 2.0
-            if alto - bajo < TOLERANCIA:
-                break
+        tasa = _newton_acotado(vp, pendiente, intervalo)
     except (OverflowError, ZeroDivisionError):
         return None
     if not math.isfinite(tasa) or not TASA_MIN < tasa < TASA_MAX:
