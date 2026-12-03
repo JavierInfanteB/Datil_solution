@@ -9,7 +9,7 @@ const EMPTY = { kind: "aviso", title: "", message: "" };
 
 // Avisar al cliente: el consultor elige el tipo (aviso, riesgo o acción sugerida), escribe y envía; abajo ve
 // lo que ya mandó y si el cliente lo leyó. `draft` precarga el formulario desde una decisión sugerida.
-const CANAL = { web: "Bandeja", telegram: "Telegram" };
+const CANAL = { web: "Bandeja", telegram: "Telegram", correo: "Correo" };
 const ESTADO_ENVIO = { enviado: "entregado", fallido: "no se entregó", pendiente: "pendiente" };
 
 export default function NotifyClient({ username, draft, hideSent = false, embedded = false, onSent }) {
