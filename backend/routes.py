@@ -4,6 +4,7 @@ from modules.admin import admin_bp
 from auth.routes import auth_bp
 from modules.consultant import consultant_bp
 from modules.history import history_bp
+from modules.ingestion import ingestion_bp
 from modules.notifications import notifications_bp
 from modules.permissions import permissions_bp
 from modules.plan import plan_bp
@@ -34,3 +35,4 @@ def register_routes(app):
     app.register_blueprint(agent_bp)
     app.register_blueprint(valuation_bp)
     app.register_blueprint(suitability_bp)
+    app.register_blueprint(ingestion_bp)
