@@ -129,6 +129,7 @@ function ClientsView({ filter, onOpen, onOptions, onNotice }) {
       {data.clients.length > 1 && <ClientTriage triage={triage} tags={TRIAGE.tags} sorts={TRIAGE.sorts} />}
       <section className="datil-card">
         <h2>Mis clientes</h2>
+        <p className="datil-period-tag">Fecha de corte: {data.fecha_corte}. Los precios y resultados son de ese día.</p>
         <div className="datil-lapse-bar" role="group" aria-label="Periodo">
           {PERIODS.map((p) => (
             <button key={p} className={p === days ? "datil-chip active" : "datil-chip"} aria-pressed={p === days} onClick={() => setDays(p)}>

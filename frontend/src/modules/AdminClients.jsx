@@ -105,6 +105,7 @@ function ClientList({ onOpen, filter }) {
       {base.length > 1 && <ClientTriage triage={triage} tags={TRIAGE.tags} sorts={TRIAGE.sorts} />}
       <section className="datil-card">
         <h2>Clientes de Datil Solution</h2>
+        <p className="datil-period-tag">Fecha de corte: {data.fecha_corte}.</p>
         <div className="datil-table-wrap" tabIndex={0}>
           <table className="datil-table">
             <thead>
