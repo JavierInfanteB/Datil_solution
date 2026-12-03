@@ -126,5 +126,47 @@ class ResumenDelPeriodoTest(unittest.TestCase):
             rendimiento.resumen_periodo(self.serie, [], date(2025, 1, 1), date(2024, 1, 1))
 
 
+D1, D2, D3 = date(2026, 1, 1), date(2026, 1, 15), date(2026, 2, 1)
+
+
+class FronterasTest(unittest.TestCase):
+    def test_anualizar_con_perdida_parcial_o_sin_cambio(self):
+        self.assertEqual(round(float(rendimiento.anualizar(D("-0.19"), 730)), 2), -0.10)
+        self.assertEqual(rendimiento.anualizar(D("0"), 365), D("0"))
+
+    def test_un_flujo_el_dia_inicial_no_cuenta_y_el_del_dia_final_si(self):
+        sin_flujo, subs = rendimiento.twr(D1, D3, D(1000), [(D1, D(500))], {D1: D(1500), D3: D(1100)}.get)
+        self.assertEqual((sin_flujo, len(subs), subs[-1]["flujo"]), (D("0.1"), 1, 0))
+        con_flujo, subs = rendimiento.twr(D1, D3, D(1000), [(D3, D(100))], {D3: D(1200)}.get)
+        self.assertEqual((con_flujo, len(subs), subs[0]["flujo"]), (D("0.1"), 1, 100))
+
+    def test_el_flujo_del_ultimo_subperiodo_es_cero_y_se_calcula_con_bases_menores_a_uno(self):
+        r, subs = rendimiento.twr(D1, D2, D("0.5"), [], {D2: D("0.6")}.get)
+        self.assertEqual((r, subs[0]["flujo"]), (D("0.2"), 0))
+
+    def test_el_resumen_acepta_el_mismo_dia_y_excluye_el_flujo_del_dia_inicial(self):
+        r = rendimiento.resumen_periodo({D1: D(100)}, [(D1, D(50))], D1, D1)
+        self.assertEqual((r["dias"], r["aportaciones"]), (0, 0))
+        r = rendimiento.resumen_periodo({D1: D(1000), D3: D(1100)}, [(D1, D(500)), (D3, D(100))], D1, D3)
+        self.assertEqual(r["aportaciones"], D(100))
+
+    def test_aportaciones_y_retiros_menores_a_uno_y_la_ganancia(self):
+        r = rendimiento.resumen_periodo({D1: D(1000), D3: D(1000)}, [(D2, D("0.5")), (D3, D("-0.25"))], D1, D3)
+        self.assertEqual((r["aportaciones"], r["retiros"]), (D("0.5"), D("0.25")))
+        g = rendimiento.resumen_periodo({D1: D(1000), D3: D(950)}, [(D2, D(-100))], D1, D3)
+        self.assertEqual((g["retiros"], g["ganancia"]), (D(100), D(50)))
+
+    def test_un_valor_inicial_menor_a_uno_entra_a_la_tir(self):
+        r = rendimiento.resumen_periodo({D1: D("0.5"), D3: D("0.6")}, [], D1, D3)
+        self.assertIsNotNone(r["mwr"])
+
+    def test_la_tir_exige_flujos_de_los_dos_signos_y_cuenta_los_montos_pequenos(self):
+        self.assertIsNone(rendimiento.mwr([(D1, D(-1)), (D3, D(-2))]))
+        self.assertIsNone(rendimiento.mwr([(D1, D(1)), (D3, D(2))]))
+        self.assertIsNone(rendimiento.mwr([(D1, D(-100))]))
+        self.assertIsNotNone(rendimiento.mwr([(D1, D(-1)), (D3, D("0.9"))]))
+        self.assertNotEqual(rendimiento.mwr([(D1, D(-100)), (D2, D(1)), (D3, D(110))]), rendimiento.mwr([(D1, D(-100)), (D3, D(110))]))
+
+
 if __name__ == "__main__":
     unittest.main()
