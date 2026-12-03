@@ -9,6 +9,7 @@ from modules.notifications import notifications_bp
 from modules.permissions import permissions_bp
 from modules.plan import plan_bp
 from modules.portfolio import portfolio_bp
+from modules.reconciliation import reconciliation_bp
 from modules.risk import risk_bp
 from modules.suitability import suitability_bp
 from modules.trading import trading_bp
@@ -36,3 +37,4 @@ def register_routes(app):
     app.register_blueprint(valuation_bp)
     app.register_blueprint(suitability_bp)
     app.register_blueprint(ingestion_bp)
+    app.register_blueprint(reconciliation_bp)
