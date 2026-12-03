@@ -11,7 +11,9 @@ orden pendiente en vez de ejecutarse de inmediato (ver utils/bond_engine).
 
 from flask import Blueprint, g, jsonify, request
 
+from db import connection as c
 from db import portfolio as pf_repo
+from modules import suitability
 from utils import audit, bond_engine, bond_math, stock_engine
 from utils.decorators import acting_username, has_permission, require_auth, require_permission
 from utils.market_data import get_bond_curve, get_current_price, get_fx_to_mxn, list_bonds, search_stocks
@@ -114,6 +116,54 @@ def _validate_order(body, action):
             "asset_type": asset_type, "name": name, "reinvest": reinvest}, None
 
 
+def _suitability_gate(username, order, ack, price_data=None, fx_rate=None, bond=None):
+    """(excepcion pendiente, respuesta de error): la idoneidad de la compra antes de ejecutarla (RF-07).
+
+    Un bloqueo corta siempre y queda en la bitacora; una advertencia corta salvo que venga la aceptacion del cliente con su
+    justificacion, y entonces devuelve la excepcion para registrarla en la misma transaccion que la compra.
+    """
+    resultado, metodologia_id = suitability.evaluate_purchase(username, order, price_data, fx_rate, bond)
+    if resultado["bloqueado"]:
+        audit.record_action("idoneidad_bloqueo", "idoneidad", order["symbol"], username,
+                            {"hallazgos": [h["codigo"] for h in resultado["bloqueos"]], "monto_mxn": resultado["monto_mxn"]})
+        return None, (jsonify({"error": "Compra bloqueada por idoneidad: " + "; ".join(h["mensaje"] for h in resultado["bloqueos"]),
+                               "suitability": resultado}), 403)
+    if not resultado["requiere_excepcion"]:
+        return None, None
+    if not suitability.valid_ack(ack):
+        return None, (jsonify({"error": "La compra tiene advertencias de idoneidad: confirma con una justificación y la aceptación del cliente",
+                               "requires_ack": True, "suitability": resultado}), 409)
+    return {"resultado": resultado, "metodologia_id": metodologia_id, "ack": ack}, None
+
+
+def _record_exception(username, order, pending):
+    if pending:
+        suitability.record_exception(username, order, pending["resultado"], pending["metodologia_id"], pending["ack"])
+
+
+@trading_bp.route("/suitability", methods=["POST"])
+@require_auth
+@require_permission("trading")
+def check_suitability():
+    """Idoneidad de una compra, sin ejecutarla: lo que el cliente ve antes de confirmar."""
+    order, error = _validate_order(request.get_json(silent=True) or {}, "buy")
+    if error:
+        return error
+    username, error = acting_username()
+    if error:
+        return error
+    bond = next((b for b in list_bonds() if b["symbol"] == order["symbol"]), None) if order["asset_type"] == "bono" else None
+    price_data = fx_rate = None
+    if bond is None:
+        try:
+            price_data = get_current_price(order["symbol"], order["asset_type"])
+            fx_rate = get_fx_to_mxn(price_data["currency"])
+        except Exception:
+            return jsonify({"error": "No se pudo obtener el precio actual"}), 502
+    resultado, _ = suitability.evaluate_purchase(username, order, price_data, fx_rate, bond)
+    return jsonify(resultado)
+
+
 @trading_bp.route("/buy", methods=["POST"])
 @require_auth
 @require_permission("trading")
@@ -127,10 +177,16 @@ def buy_asset():
     if error:
         return error
     bond_engine.process_due_events(username)
+    ack = (request.get_json(silent=True) or {}).get("suitability_ack")
 
     if order["asset_type"] == "bono":
         bond = next(b for b in list_bonds() if b["symbol"] == order["symbol"])
-        pending = bond_engine.schedule_purchase(username, bond, order["name"], order["amount_mxn"], order["reinvest"])
+        excepcion, error = _suitability_gate(username, order, ack, bond=bond)
+        if error:
+            return error
+        with c.transaction():  # la orden y su excepcion de idoneidad se guardan juntas o ninguna
+            pending = bond_engine.schedule_purchase(username, bond, order["name"], order["amount_mxn"], order["reinvest"])
+            _record_exception(username, order, excepcion)
         return jsonify({
             "message": (
                 f"Orden registrada para la subasta del {pending['scheduled_date']} (se liquida el jueves de esa semana o el día hábil que lo sustituya). "
@@ -145,6 +201,9 @@ def buy_asset():
     except Exception:
         return jsonify({"error": "No se pudo obtener el precio actual"}), 502
 
+    excepcion, error = _suitability_gate(username, order, ack, price_data=price_data, fx_rate=fx_rate)
+    if error:
+        return error
     with pf_repo.portfolio_tx(username) as session:
         transaction, err = stock_engine.buy(
             session.portfolio, order["symbol"], order["name"], order["quantity"],
@@ -153,6 +212,7 @@ def buy_asset():
         if err:
             return jsonify({"error": err}), 400
         session.events.append(transaction)
+        _record_exception(username, order, excepcion)
         cash = session.portfolio["cash"]
     return jsonify({"message": "Compra realizada", "cash": cash, "transaction": transaction})
 

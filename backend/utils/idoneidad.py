@@ -18,6 +18,7 @@ from decimal import Decimal
 DIAS_POR_ANIO = Decimal("365.25")
 MONEDA_BASE = "MXN"
 TIPO_ACCION = "accion"
+CLASES = ("accion", "cetes", "bono_m", "udibono", "bonde_d", "bonde_f", "bpa")  # lo que un cliente puede excluir (igual que el CHECK de perfiles_riesgo)
 CIEN = Decimal(100)
 
 
