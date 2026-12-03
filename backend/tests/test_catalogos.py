@@ -9,7 +9,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from utils import catalogos  # noqa: E402
 
 LIMITES = {"emisor_pct": 15, "sector_pct": 35, "divisa_extranjera_pct": 25, "caida_maxima_pct": -10, "avisos_vencimiento_dias": [30, 15, 3],
-           "sla_horas": {"critica": 4, "alta": 24, "media": 72, "baja": 168}, "notificar_prioridades": ["critica", "alta", "media"]}
+           "sla_horas": {"critica": 4, "alta": 24, "media": 72, "baja": 168}, "notificar_prioridades": ["critica", "alta", "media"],
+           "integraciones": {"ventana_horas": 24, "tasa_fallas_degradada_pct": 10, "tasa_fallas_caida_pct": 50}}
 IDONEIDAD = {"exigir_perfil": True,
              "matriz": {c: {"nivel_maximo": n, "renta_variable_max_pct": p} for c, n, p in
                         (("conservador", 1, 10), ("moderado", 2, 25), ("balanceado", 3, 50), ("crecimiento", 4, 80), ("agresivo", 5, 100))},
@@ -40,6 +41,13 @@ class FusionarTest(unittest.TestCase):
 
 
 class LimitesTest(unittest.TestCase):
+    def test_los_umbrales_de_integraciones_se_validan(self):
+        malos = [None, {}, {"ventana_horas": 24}, {**LIMITES["integraciones"], "ventana_horas": 0}, {**LIMITES["integraciones"], "ventana_horas": 721},
+                 {**LIMITES["integraciones"], "tasa_fallas_caida_pct": 101}, {**LIMITES["integraciones"], "tasa_fallas_degradada_pct": 0},
+                 {**LIMITES["integraciones"], "tasa_fallas_degradada_pct": 60}, {**LIMITES["integraciones"], "tasa_fallas_caida_pct": True}]
+        for malo in malos:
+            self.assertIsNotNone(problemas("limites", {**LIMITES, "integraciones": malo}), malo)
+
     def test_los_actuales_son_validos(self):
         self.assertIsNone(problemas("limites", LIMITES))
 

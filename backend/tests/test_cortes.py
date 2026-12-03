@@ -66,5 +66,23 @@ class ArmarCorteTest(unittest.TestCase):
         self.assertEqual(corte["patrimonio_mxn"], corte["efectivo_mxn"] + corte["invertido_mxn"])
 
 
+class MarcarConciliacionTest(unittest.TestCase):
+    def corte(self, nota=None):
+        return {**cortes.armar_corte(vista(), date(2026, 12, 3)), "nota": nota, "calidad": "completa"}
+
+    def test_conciliado_o_sin_conciliar_no_cambia_el_corte(self):
+        for estado in ("conciliada", "sin_conciliar"):
+            c = self.corte()
+            self.assertEqual(cortes.marcar_conciliacion(c, {"estado": estado, "criticas": 0}), c)
+
+    def test_con_diferencias_el_corte_queda_parcial_y_lo_dice(self):
+        r = cortes.marcar_conciliacion(self.corte(), {"estado": "con_diferencias", "criticas": 2})
+        self.assertEqual((r["calidad"], r["nota"]), ("parcial", "Con 2 diferencia(s) de conciliación sin resolver"))
+
+    def test_conserva_la_nota_que_ya_traia(self):
+        r = cortes.marcar_conciliacion(self.corte("Sin precio de mercado, fuera del corte: KO"), {"estado": "con_diferencias", "criticas": 1})
+        self.assertTrue(r["nota"].startswith("Sin precio de mercado, fuera del corte: KO. Con 1"))
+
+
 if __name__ == "__main__":
     unittest.main()

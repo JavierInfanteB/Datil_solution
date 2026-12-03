@@ -118,5 +118,14 @@ class OrdenYSeveridadTest(unittest.TestCase):
         self.assertTrue(all(e["mensaje"] for e in r["excepciones"]))
 
 
+class EstadoPublicacionTest(unittest.TestCase):
+    def test_sin_corrida_no_esta_conciliado(self):
+        self.assertEqual(conciliacion.estado_publicacion(None, 0), {"estado": "sin_conciliar", "ejecutada_en": None, "criticas": 0})
+
+    def test_con_criticas_en_la_ultima_corrida_hay_diferencias_y_sin_ellas_esta_conciliado(self):
+        self.assertEqual(conciliacion.estado_publicacion("2026-12-03", 2), {"estado": "con_diferencias", "ejecutada_en": "2026-12-03", "criticas": 2})
+        self.assertEqual(conciliacion.estado_publicacion("2026-12-03", 0)["estado"], "conciliada")
+
+
 if __name__ == "__main__":
     unittest.main()
