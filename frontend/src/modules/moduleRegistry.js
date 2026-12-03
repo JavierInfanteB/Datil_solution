@@ -9,6 +9,11 @@ const AdminClients = lazy(() => import("./AdminClients"));
 const Consultor = lazy(() => import("./Consultor"));
 const Plan = lazy(() => import("./Plan"));
 const Permissions = lazy(() => import("./Permissions"));
+const Perfil = lazy(() => import("./Perfil"));
+const Rendimiento = lazy(() => import("./Rendimiento"));
+const Monitoreo = lazy(() => import("./Monitoreo"));
+const Operaciones = lazy(() => import("./Operaciones"));
+const Tablero = lazy(() => import("./Tablero"));
 
 // Catalogo de modulos instalados en el index. Agregar uno nuevo = una entrada
 // aqui + su blueprint en el backend + su id (y secciones) en MODULES de
@@ -17,6 +22,7 @@ const Permissions = lazy(() => import("./Permissions"));
 // como prop `section`. El index nunca decide "quien ve que": solo filtra este
 // catalogo contra los permisos que devuelve /api/permissions/me.
 export const MODULE_REGISTRY = [
+  { id: "tablero", name: "Tablero", Component: Tablero, order: 0 },
   { id: "portfolio", name: "Mi Cartera", Component: Portfolio, order: 1 },
   {
     id: "trading",
@@ -28,6 +34,19 @@ export const MODULE_REGISTRY = [
       { id: "bono", name: "Bonos y CETES" },
     ],
   },
+  { id: "perfil", name: "Mi perfil de riesgo", Component: Perfil, order: 2.5 },
+  {
+    id: "rendimiento",
+    name: "Rendimiento",
+    Component: Rendimiento,
+    order: 2.6,
+    sections: [
+      { id: "valoracion", name: "Valoración" },
+      { id: "periodo", name: "Rendimiento del periodo" },
+      { id: "comparar", name: "Comparar periodos" },
+    ],
+  },
+  { id: "monitoreo", name: "Alertas de cartera", Component: Monitoreo, order: 3.5 },
   { id: "avisos", name: "Avisos", Component: Avisos, order: 6 },
   {
     id: "plan",
@@ -66,6 +85,19 @@ export const MODULE_REGISTRY = [
     ],
   },
   { id: "permissions", name: "Usuarios y permisos", Component: Permissions, order: 5 },
+  {
+    id: "operaciones",
+    name: "Operación",
+    Component: Operaciones,
+    order: 5.5,
+    sections: [
+      { id: "cargas", name: "Cargas de archivos" },
+      { id: "conciliacion", name: "Conciliación" },
+      { id: "catalogos", name: "Catálogos" },
+      { id: "auditoria", name: "Auditoría" },
+      { id: "integraciones", name: "Integraciones" },
+    ],
+  },
 ];
 
 export function getAvailableModules(granted) {

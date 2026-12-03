@@ -9,6 +9,9 @@ const EMPTY = { kind: "aviso", title: "", message: "" };
 
 // Avisar al cliente: el consultor elige el tipo (aviso, riesgo o acción sugerida), escribe y envía; abajo ve
 // lo que ya mandó y si el cliente lo leyó. `draft` precarga el formulario desde una decisión sugerida.
+const CANAL = { web: "Bandeja", telegram: "Telegram", correo: "Correo" };
+const ESTADO_ENVIO = { enviado: "entregado", fallido: "no se entregó", pendiente: "pendiente" };
+
 export default function NotifyClient({ username, draft, hideSent = false, embedded = false, onSent }) {
   const [form, setForm] = useState(EMPTY);
   const [sent, setSent] = useState(null);
@@ -94,6 +97,7 @@ export default function NotifyClient({ username, draft, hideSent = false, embedd
                   <th>Tipo</th>
                   <th>Título</th>
                   <th>Estado</th>
+                  <th>Entrega</th>
                 </tr>
               </thead>
               <tbody>
@@ -105,6 +109,7 @@ export default function NotifyClient({ username, draft, hideSent = false, embedd
                     </td>
                     <td>{n.title}</td>
                     <td>{n.read ? "Leído" : "Sin leer"}</td>
+                    <td>{(n.delivery ?? []).map((e) => `${CANAL[e.canal] ?? e.canal}: ${ESTADO_ENVIO[e.estado] ?? e.estado}`).join(" · ") || "—"}</td>
                   </tr>
                 ))}
               </tbody>

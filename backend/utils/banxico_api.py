@@ -9,8 +9,18 @@ from datetime import datetime, timedelta
 import requests
 
 from config import Config
+from utils import reintentos
 
 BASE_URL = "https://www.banxico.org.mx/SieAPIRest/service/v1/series"
+
+
+def _get(url, operacion):
+    """GET a Banxico con un reintento ante fallas pasajeras; queda registrado para el monitoreo de integraciones."""
+    def llamada():
+        respuesta = requests.get(url, headers=_headers(), timeout=10)
+        respuesta.raise_for_status()
+        return respuesta
+    return reintentos.ejecutar("banxico", operacion, llamada)
 
 
 def _headers():
@@ -27,8 +37,7 @@ def get_bond_rate(series_id, symbol):
     start_date = end_date - timedelta(days=30)
     url = f"{BASE_URL}/{series_id}/datos/{start_date:%Y-%m-%d}/{end_date:%Y-%m-%d}"
 
-    response = requests.get(url, headers=_headers(), timeout=10)
-    response.raise_for_status()
+    response = _get(url, "get_bond_rate")
     datos = [d for d in response.json()["bmx"]["series"][0]["datos"] if d["dato"] not in ("N/E", "")]
 
     if not datos:
@@ -74,8 +83,7 @@ def get_latest_rates(series_ids):
     start_date = end_date - timedelta(days=30)
     url = f"{BASE_URL}/{','.join(key)}/datos/{start_date:%Y-%m-%d}/{end_date:%Y-%m-%d}"
 
-    response = requests.get(url, headers=_headers(), timeout=10)
-    response.raise_for_status()
+    response = _get(url, "get_latest_rates")
 
     rates = {}
     for serie in response.json()["bmx"]["series"]:
@@ -92,8 +100,7 @@ def get_latest_dated(series_id):
     end_date = datetime.now()
     start_date = end_date - timedelta(days=30)
     url = f"{BASE_URL}/{series_id}/datos/{start_date:%Y-%m-%d}/{end_date:%Y-%m-%d}"
-    response = requests.get(url, headers=_headers(), timeout=10)
-    response.raise_for_status()
+    response = _get(url, "get_latest_dated")
     valid = [d for d in response.json()["bmx"]["series"][0].get("datos", []) if d["dato"] not in ("N/E", "")]
     if not valid:
         raise ValueError(f"Sin datos recientes para la serie {series_id}")
@@ -107,8 +114,7 @@ def get_rate_on(series_id, day):
     start_date = day - timedelta(days=7)
     url = f"{BASE_URL}/{series_id}/datos/{start_date:%Y-%m-%d}/{day:%Y-%m-%d}"
 
-    response = requests.get(url, headers=_headers(), timeout=10)
-    response.raise_for_status()
+    response = _get(url, "get_rate_on")
     label = f"{day:%d/%m/%Y}"
     for punto in response.json()["bmx"]["series"][0].get("datos", []):
         if punto["fecha"] == label and punto["dato"] not in ("N/E", ""):
@@ -121,8 +127,7 @@ def get_bond_history(series_id, days=180):
     start_date = end_date - timedelta(days=days)
     url = f"{BASE_URL}/{series_id}/datos/{start_date:%Y-%m-%d}/{end_date:%Y-%m-%d}"
 
-    response = requests.get(url, headers=_headers(), timeout=10)
-    response.raise_for_status()
+    response = _get(url, "get_bond_history")
     datos = response.json()["bmx"]["series"][0]["datos"]
 
     history = []

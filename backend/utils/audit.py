@@ -32,6 +32,13 @@ def record_admin_trade(action, order):
                 "client": client}), _ip()))
 
 
+def record_action(action, object_type, object_id, client, after):
+    """Anota una accion de calculo o corte hecha por quien esta en sesion, sobre la cartera de `client` (RF-11)."""
+    c.execute(
+        "INSERT INTO auditoria_general (usuario_id, cliente_id, accion, objeto_tipo, objeto_id, despues, ip) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        (g.current_user["id"], _user_id(client), action, object_type, str(object_id), Jsonb(after), _ip()))
+
+
 def record_denied(reason):
     """Los accesos denegados tambien quedan en la bitacora (resultado 'error')."""
     user = getattr(g, "current_user", None)

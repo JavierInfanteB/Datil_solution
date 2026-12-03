@@ -10,6 +10,8 @@ from datetime import date as date_type, datetime, timedelta, timezone
 
 from curl_cffi import requests as curl_requests
 
+from utils import reintentos
+
 CHART_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
 SEARCH_URL = "https://query1.finance.yahoo.com/v1/finance/search"
 
@@ -49,12 +51,7 @@ def _fetch_chart(symbol, range_="1mo", interval="1d"):
 
 
 def _download_chart(symbol, range_, interval):
-    response = _session().get(
-        CHART_URL.format(symbol=symbol),
-        params={"range": range_, "interval": interval},
-        timeout=10,
-    )
-    response.raise_for_status()
+    response = _get("chart", CHART_URL.format(symbol=symbol), params={"range": range_, "interval": interval}, timeout=10)
     result = response.json().get("chart", {}).get("result")
 
     if not result:
@@ -104,12 +101,7 @@ def get_fx_to_mxn(currency):
 
 def search_symbols(query):
     """Busca acciones/ETFs disponibles en Yahoo Finance por nombre o simbolo."""
-    response = _session().get(
-        SEARCH_URL,
-        params={"q": query, "quotesCount": 8, "newsCount": 0},
-        timeout=10,
-    )
-    response.raise_for_status()
+    response = _get("search", SEARCH_URL, params={"q": query, "quotesCount": 8, "newsCount": 0}, timeout=10)
     quotes = response.json().get("quotes", [])
 
     results = []
@@ -145,13 +137,21 @@ def _series_from_chart(result, divisor=1):
     return sorted(by_date.items())
 
 
+def _get(operacion, url, **kwargs):
+    """GET a Yahoo con un reintento ante fallas pasajeras; queda registrado para el monitoreo de integraciones."""
+    def llamada():
+        respuesta = _session().get(url, **kwargs)
+        respuesta.raise_for_status()
+        return respuesta
+    return reintentos.ejecutar("yahoo", operacion, llamada)
+
+
 def get_price_series_between(symbol, start, end):
     """Serie diaria [(fecha, precio)] entre dos fechas (date). Con fechas explicitas Yahoo entrega datos diarios aun de 18 anos;
     con range=max entrega mensuales."""
     params = {"period1": int(datetime(start.year, start.month, start.day, tzinfo=timezone.utc).timestamp()),
               "period2": int(datetime(end.year, end.month, end.day, tzinfo=timezone.utc).timestamp()), "interval": "1d"}
-    response = _session().get(CHART_URL.format(symbol=symbol), params=params, timeout=20)
-    response.raise_for_status()
+    response = _get("chart_between", CHART_URL.format(symbol=symbol), params=params, timeout=20)
     result = response.json().get("chart", {}).get("result")
     if not result:
         raise ValueError(f"Sin datos para el símbolo {symbol}")

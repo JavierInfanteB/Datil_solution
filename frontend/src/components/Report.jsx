@@ -50,7 +50,7 @@ function Body({ r }) {
   return (
     <>
       <p className="datil-period-tag">
-        Del {r.start} al {r.end}.
+        Del {r.start} al {r.end}. Fecha de corte: {r.fecha_corte}.
       </p>
       <div className="datil-summary-grid">
         <div>
