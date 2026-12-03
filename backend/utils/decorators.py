@@ -6,7 +6,7 @@ from flask import g, jsonify, request
 
 from auth.jwt_handler import decode_token, session_status, touch_session
 from utils import audit
-from utils.accounts import effective_permissions, find_user
+from utils.accounts import clients_of, effective_permissions, find_user
 
 
 def require_auth(f):
@@ -62,6 +62,35 @@ def acting_username():
     if user["role"] != "admin":
         return user["username"], None
     target = request.args.get("client") or (request.get_json(silent=True) or {}).get("client")
+    client = find_user(username=target) if target else None
+    if client is None or client["role"] != "usuario":
+        return None, (jsonify({"error": "El administrador opera solo en nombre de un cliente"}), 403)
+    return client["username"], None
+
+
+def viewed_username():
+    """(usuario, error): el cliente cuya cartera se consulta, para modulos de lectura y corte.
+
+    El cliente ve la suya (con el permiso `portfolio`); el consultor la de un cliente que tenga asignado
+    (con el permiso `consultor`); el admin la del cliente que indique en `client`.
+    """
+    user = g.current_user
+    if user["role"] == "usuario":
+        if not has_permission(user, "portfolio"):
+            audit.record_denied(f"falta el permiso portfolio en {request.path}")
+            return None, (jsonify({"error": "Permiso denegado"}), 403)
+        return user["username"], None
+
+    target = request.args.get("client") or (request.get_json(silent=True) or {}).get("client")
+    if user["role"] == "consultor":
+        if not has_permission(user, "consultor"):
+            audit.record_denied(f"falta el permiso consultor en {request.path}")
+            return None, (jsonify({"error": "Permiso denegado"}), 403)
+        if not any(c["username"] == target for c in clients_of(user["username"])):
+            audit.record_denied(f"cliente no asignado ({target}) en {request.path}")
+            return None, (jsonify({"error": "Ese cliente no está asignado a tu cartera"}), 403)
+        return target, None
+
     client = find_user(username=target) if target else None
     if client is None or client["role"] != "usuario":
         return None, (jsonify({"error": "El administrador opera solo en nombre de un cliente"}), 403)
