@@ -147,5 +147,36 @@ def aplicar_posiciones(nuevas, carga_id, enviado_por):
     return len(nuevas)
 
 
-PREPARAR = {"precios": preparar_precios, "movimientos": preparar_movimientos, "posiciones": preparar_posiciones}
-APLICAR = {"precios": aplicar_precios, "movimientos": aplicar_movimientos, "posiciones": aplicar_posiciones}
+# --------------------------------------------------------------------------------- eventos
+
+
+def preparar_eventos(filas):
+    """El instrumento debe existir; un evento ya registrado igual es duplicado y uno con otro dato no se sobrescribe."""
+    conocidos = {"accion": {r["simbolo"] for r in c.fetch_all("SELECT simbolo FROM acciones_catalogo")},
+                 "bono": {r["simbolo"] for r in c.fetch_all("SELECT simbolo FROM instrumentos")}}
+    existentes = {(e["simbolo"], e["evento"], e["fecha_ex"]): e for e in c.fetch_all(
+        "SELECT simbolo, evento, fecha_ex, monto, moneda, factor, nota FROM eventos_corporativos WHERE simbolo = ANY(%s)",
+        ([f["simbolo"] for _, f in filas],))}
+    errores, nuevas = [], []
+    for numero, f in filas:
+        if f["simbolo"] not in conocidos[f["tipo"]]:
+            errores.append(_error(numero, "simbolo", f"El símbolo {f['simbolo']} no está registrado como {f['tipo']}"))
+            continue
+        previo = existentes.get((f["simbolo"], f["evento"], f["fecha_ex"]))
+        if previo is None:
+            nuevas.append(f)
+        elif any(previo[k] != f.get(k) for k in ("monto", "moneda", "factor", "nota")):
+            errores.append(_error(numero, "evento", "Ya existe ese evento con otros datos; no se sobrescribe"))
+    return errores, nuevas
+
+
+def aplicar_eventos(nuevas, carga_id, enviado_por):
+    return sum(c.execute(
+        "INSERT INTO eventos_corporativos (carga_id, simbolo, tipo, evento, fecha_ex, monto, moneda, factor, nota)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+        (carga_id, e["simbolo"], e["tipo"], e["evento"], e["fecha_ex"], e.get("monto"), e.get("moneda"), e.get("factor"), e.get("nota")))
+        for e in nuevas)
+
+
+PREPARAR = {"precios": preparar_precios, "movimientos": preparar_movimientos, "posiciones": preparar_posiciones, "eventos": preparar_eventos}
+APLICAR = {"precios": aplicar_precios, "movimientos": aplicar_movimientos, "posiciones": aplicar_posiciones, "eventos": aplicar_eventos}

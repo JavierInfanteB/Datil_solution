@@ -64,6 +64,8 @@ GRANT INSERT ON alertas_monitoreo, alertas_monitoreo_eventos TO datil_app;
 GRANT UPDATE (estado, atendida_en, cerrada_en) ON alertas_monitoreo TO datil_app;
 -- Integraciones: cada llamada a Banxico o Yahoo queda como evidencia de solo insercion.
 GRANT INSERT ON integraciones_eventos, integraciones_incidentes TO datil_app;
+-- Eventos corporativos: llegan por carga y quedan como evidencia de solo insercion.
+GRANT INSERT ON eventos_corporativos TO datil_app;
 
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA datil TO datil_app;
 -- Los permisos futuros no se heredan solos: este script se vuelve a ejecutar en cada arranque (ver run_migrations.py).

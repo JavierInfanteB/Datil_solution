@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 from flask import Blueprint, Response, g, jsonify, request
 
 from db import conciliacion as conciliaciones
+from db import eventos as eventos_repo
 from db import idoneidad as perfiles
 from db import integraciones as integraciones_repo
 from db import monitoreo as alertas_repo
@@ -23,6 +24,7 @@ from utils.serializacion import plano
 
 tablero_bp = Blueprint("tablero", __name__, url_prefix="/api/tablero")
 
+EVENTOS_DIAS_TABLERO = 90   # el cliente ve con anticipacion los eventos de lo que tiene
 FORMATOS = {"csv": "text/csv; charset=utf-8", "json": "application/json"}
 
 
@@ -50,7 +52,8 @@ def _tablero_cliente(usuario, ahora):
             "patrimonio": {"total": vista["portfolio_total"], "invertido": vista["invested_total"], "efectivo": vista["cash"],
                            "posiciones": vista["holdings_count"], "incompleto": vista["incomplete"]},
             "rendimiento_30d": resultado, "alertas": alertas, "perfil": perfil, "conciliacion": conciliacion, "ultimo_corte": corte,
-            "pendientes": tablero.pendientes_cliente(perfil, alertas, conciliacion, corte)}
+            "pendientes": tablero.pendientes_cliente(perfil, alertas, conciliacion, corte),
+            "eventos": eventos_repo.proximos({h["symbol"] for h in vista["holdings"]}, hoy, hoy + timedelta(days=EVENTOS_DIAS_TABLERO))}
 
 
 # ------------------------------------------------------------------------------- supervision

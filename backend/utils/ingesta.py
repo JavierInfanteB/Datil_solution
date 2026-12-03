@@ -4,6 +4,7 @@ Una carga es un archivo de un tipo:
   precios       dato de mercado (fuente, codigo de serie, fecha, valor)
   movimientos   deposito o retiro de efectivo de un cliente
   posiciones    estado de posiciones de un cliente segun un custodio (para conciliar)
+  eventos       evento corporativo de un instrumento (dividendo, split u otro) con su fecha ex
 
 `leer` convierte los bytes en filas crudas, `validar` las normaliza y rechaza lo que no cumple, y `hash_contenido`
 identifica el archivo para que volver a subirlo sea idempotente. Las comprobaciones contra la base (el cliente existe,
@@ -13,7 +14,7 @@ import csv
 import hashlib
 import io
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
 MAX_FILAS = 5000
@@ -170,6 +171,35 @@ def _fecha(valor, ahora):
     return dia
 
 
+EVENTO_ADELANTO_DIAS = 365          # un evento se anuncia con anticipacion, pero no se aceptan fechas lejanas
+EVENTO_ATRASO_DIAS = 5 * 365
+
+
+def _fecha_evento(valor, ahora):
+    try:
+        dia = datetime.fromisoformat(str(valor).strip()).date()
+    except ValueError:
+        raise ValueError("Fecha inválida: usa AAAA-MM-DD") from None
+    if dia > ahora.date() + timedelta(days=EVENTO_ADELANTO_DIAS):
+        raise ValueError("La fecha ex no puede ser de más de un año adelante")
+    if dia < ahora.date() - timedelta(days=EVENTO_ATRASO_DIAS):
+        raise ValueError("La fecha ex no puede ser de hace más de cinco años")
+    return dia
+
+
+def _moneda(valor, ahora):
+    codigo = str(valor).strip().upper()
+    if len(codigo) != 3 or not codigo.isalpha():
+        raise ValueError("La moneda es un código de 3 letras (por ejemplo USD)")
+    return codigo
+
+
+def _reglas_evento(fila):
+    """Cada tipo de evento exige su dato: dividendo (monto y moneda), split (factor) y otro (nota)."""
+    exigido = {"dividendo": ("monto", "moneda"), "split": ("factor",), "otro": ("nota",)}[fila["evento"]]
+    return [(campo, "Obligatorio para este tipo de evento") for campo in exigido if campo not in fila]
+
+
 def _fecha_hora(valor, ahora):
     try:
         momento = datetime.fromisoformat(str(valor).strip())
@@ -199,6 +229,14 @@ ESQUEMAS = {
                    "costo_mxn": (_decimal(minimo=Decimal(0), maximo_exclusivo=MONTO_MAX, decimales=2), False)},
         "clave": ("usuario", "simbolo", "tipo", "fecha_corte"),
     },
+    "eventos": {
+        "campos": {"simbolo": (_texto(20, mayusculas=True), True), "tipo": (_opcion("accion", "bono"), True),
+                   "evento": (_opcion("dividendo", "split", "otro"), True), "fecha_ex": (_fecha_evento, True),
+                   "monto": (_decimal(positivo=True, maximo_exclusivo=MONTO_MAX, decimales=6), False), "moneda": (_moneda, False),
+                   "factor": (_decimal(positivo=True, maximo_exclusivo=Decimal(1000), decimales=6), False), "nota": (_texto(200), False)},
+        "clave": ("simbolo", "evento", "fecha_ex"),
+        "reglas": _reglas_evento,
+    },
 }
 TIPOS = tuple(ESQUEMAS)
 
@@ -220,6 +258,8 @@ def validar(tipo, filas, ahora):
             except ValueError as exc:
                 problemas.append(_error(numero, campo, str(exc)))
         problemas += [_error(numero, extra, "Columna desconocida") for extra in crudas if extra not in esquema["campos"]]
+        if not problemas and "reglas" in esquema:
+            problemas += [_error(numero, campo, mensaje) for campo, mensaje in esquema["reglas"](fila)]
         if not problemas:
             clave = tuple(fila[c] for c in esquema["clave"])
             if clave in vistas:

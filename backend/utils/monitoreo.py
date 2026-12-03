@@ -101,10 +101,35 @@ def _vencimientos(vista, hoy, limites):
     return alertas
 
 
-def evaluar(vista, perfil, limites, matriz, serie, hoy, ahora):
+EVENTOS_DIAS = 14   # ventana por omision para avisar de un evento corporativo; la metodologia de limites puede definir `eventos_dias`
+
+
+def _texto_evento(e):
+    if e["evento"] == "dividendo":
+        return f"un dividendo de {e['monto']} {e['moneda']} por título"
+    if e["evento"] == "split":
+        return f"un split {e['factor']}:1 (cambia la cantidad de títulos)"
+    return e.get("nota") or "un evento corporativo"
+
+
+def _eventos(vista, eventos, hoy, limites):
+    """Evento corporativo proximo (de hoy a `eventos_dias`) de un instrumento que el cliente tiene en cartera."""
+    ventana = limites.get("eventos_dias", EVENTOS_DIAS)
+    tiene = {(h["symbol"], h["type"]) for h in vista["holdings"]}
+    alertas = []
+    for e in eventos:
+        dias = (e["fecha_ex"] - hoy).days
+        if (e["simbolo"], e["tipo"]) not in tiene or not 0 <= dias <= ventana:
+            continue
+        alertas.append(_alerta("EVENTO_CORPORATIVO", e["id"], "media" if e["evento"] == "split" else "baja",
+                               f"{e['simbolo']} tiene {_texto_evento(e)} con fecha ex {e['fecha_ex']} (en {dias} días)", dias, ventana))
+    return alertas
+
+
+def evaluar(vista, perfil, limites, matriz, serie, hoy, ahora, eventos=()):
     total = float(vista["portfolio_total"])
     if total <= 0:
         return []
     alertas = (_concentracion(vista, total, limites) + _divisa(vista, total, limites) + _perfil(vista, total, perfil, matriz, ahora)
-               + _caida(total, serie, hoy, limites) + _vencimientos(vista, hoy, limites))
+               + _caida(total, serie, hoy, limites) + _vencimientos(vista, hoy, limites) + _eventos(vista, eventos, hoy, limites))
     return sorted(alertas, key=lambda a: (PRIORIDADES.index(a["prioridad"]), a["regla"], a["clave"]))

@@ -16,6 +16,7 @@ const MOTIVO = {
   SIN_PERFIL: "Sin perfil de riesgo", PERFIL_VENCIDO: "Perfil vencido", PERFIL_POR_VENCER: "Perfil por vencer",
   ALERTAS_ABIERTAS: "Alertas abiertas", SIN_CORTE: "Sin corte de valoración", CORTE_PARCIAL: "Corte con precios faltantes",
 };
+const EVENTO = { dividendo: "Dividendo", split: "Split", otro: "Otro" };
 const ESTADO_FUENTE = { sin_datos: "Sin llamadas", operativa: "Operativa", degradada: "Degradada", caida: "Caída" };
 const FUENTE = { banxico: "Banxico (tasas)", yahoo: "Yahoo Finance (precios)" };
 const CLASE_FUENTE = { operativa: "datil-up", degradada: "datil-prio datil-prio-media", caida: "datil-prio datil-prio-critica" };
@@ -70,6 +71,25 @@ function VistaCliente({ goToModule }) {
           <p>Todavía no hay suficientes cortes guardados para calcular tu rendimiento.</p>
         )}
       </section>
+
+      {t.eventos.length > 0 && (
+        <section className="datil-card">
+          <h2>Eventos corporativos de lo que tienes</h2>
+          <div className="datil-table-wrap" tabIndex={0}>
+            <table className="datil-table">
+              <thead><tr><th>Fecha ex</th><th>Instrumento</th><th>Evento</th><th>Detalle</th></tr></thead>
+              <tbody>
+                {t.eventos.map((e) => (
+                  <tr key={e.id}>
+                    <td>{e.fecha_ex}</td><td>{e.simbolo}</td><td>{EVENTO[e.evento]}</td>
+                    <td>{e.evento === "dividendo" ? `${e.monto} ${e.moneda} por título` : e.evento === "split" ? `${e.factor} títulos por cada uno` : e.nota}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       <section className="datil-card">
         <h2>Lo que te toca hoy</h2>

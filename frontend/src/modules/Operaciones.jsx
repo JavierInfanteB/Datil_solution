@@ -6,7 +6,7 @@ import { formatDateTime } from "../utils/format";
 // Operación del administrador: cargas de archivos (RF-02), conciliación (RF-03), catálogos versionados (RF-09/RF-12)
 // y bitácora de auditoría con exportación (RF-11).
 const dia = (iso) => (iso ? iso.slice(0, 10) : "—");
-const TIPO_CARGA = { precios: "Precios de mercado", movimientos: "Depósitos y retiros", posiciones: "Posiciones del custodio" };
+const TIPO_CARGA = { precios: "Precios de mercado", movimientos: "Depósitos y retiros", posiciones: "Posiciones del custodio", eventos: "Eventos corporativos" };
 const ESTADO_CARGA = { procesada: "Procesada", rechazada: "Rechazada" };
 const ORIGEN = { libro: "Libro de operaciones", custodio: "Custodio", efectivo: "Efectivo" };
 const METODOLOGIA = {
