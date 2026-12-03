@@ -56,5 +56,27 @@ class Mensaje(unittest.TestCase):
         self.assertIn("volvió a operar", textos["cierre"])
 
 
+PARAMETROS = {"tasa_fallas_degradada_pct": 20, "tasa_fallas_caida_pct": 50}
+
+
+class Clasificar(unittest.TestCase):
+    def test_los_umbrales_son_inclusivos(self):
+        r = lambda f: {"llamadas": 10, "fallidas": f}  # noqa: E731
+        self.assertEqual(integraciones.clasificar(r(1), PARAMETROS), "operativa")
+        self.assertEqual(integraciones.clasificar(r(2), PARAMETROS), "degradada")
+        self.assertEqual(integraciones.clasificar(r(5), PARAMETROS), "caida")
+        self.assertEqual(integraciones.clasificar({"llamadas": 0, "fallidas": 0}, PARAMETROS), "sin_datos")
+
+    def test_la_tasa_es_porcentaje_con_dos_decimales(self):
+        self.assertEqual(integraciones.tasa_fallas({"llamadas": 3, "fallidas": 1}), 33.33)
+        self.assertEqual(integraciones.tasa_fallas({"llamadas": 4, "fallidas": 4}), 100.0)
+
+    def test_una_fuente_sin_llamadas_aparece_con_ceros(self):
+        filas = integraciones.estado_fuentes([], PARAMETROS)
+        self.assertEqual([f["fuente"] for f in filas], ["banxico", "yahoo"])
+        self.assertEqual((filas[0]["llamadas"], filas[0]["fallidas"], filas[0]["con_reintento"]), (0, 0, 0))
+        self.assertEqual(filas[0]["estado"], "sin_datos")
+
+
 if __name__ == "__main__":
     unittest.main()

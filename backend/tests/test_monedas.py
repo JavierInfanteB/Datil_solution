@@ -62,5 +62,22 @@ class Baja(unittest.TestCase):
         self.assertEqual(monedas.validar(cuerpo(decimals=4), USD, en_uso=5)["decimales"], 4)
 
 
+class Fronteras(unittest.TestCase):
+    def test_el_nombre_acepta_de_1_a_60_caracteres(self):
+        self.assertEqual(monedas.validar(cuerpo(name="x"), None)["nombre"], "x")
+        self.assertEqual(len(monedas.validar(cuerpo(name="x" * 60), None)["nombre"]), 60)
+
+    def test_los_decimales_aceptan_de_0_a_6(self):
+        self.assertEqual(monedas.validar(cuerpo(decimals=0), None)["decimales"], 0)
+        self.assertEqual(monedas.validar(cuerpo(decimals=6), None)["decimales"], 6)
+
+    def test_la_baja_sin_indicar_uso_se_permite_y_la_de_la_base_no(self):
+        self.assertFalse(monedas.validar(cuerpo(active=False), USD)["activa"])
+        mxn = {"codigo": "MXN", "nombre": "Peso mexicano", "decimales": 2, "activa": True}
+        with self.assertRaises(ValueError) as e:
+            monedas.validar(cuerpo(code="MXN", name="Peso mexicano", active=False), mxn, en_uso=0)
+        self.assertIn("base", str(e.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
