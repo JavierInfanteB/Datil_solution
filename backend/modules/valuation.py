@@ -13,7 +13,7 @@ from flask import Blueprint, g, jsonify, request
 
 from db import valoracion as repo
 from modules.portfolio import build_portfolio_view
-from utils import audit, cortes, rendimiento
+from utils import audit, comparacion, cortes, rendimiento
 from utils.serializacion import plano
 from utils.decorators import require_auth, viewed_username
 
@@ -86,3 +86,25 @@ def performance():
     metodologia = repo.metodologia_vigente("rendimiento")
     resumen["metodologia"] = _metodologia(metodologia) if metodologia else None
     return jsonify(plano(resumen))
+
+
+def _periodo(username, desde, hasta):
+    """Todo lo que se compara de un periodo: rendimiento, movimientos, operaciones y la cartera del ultimo corte."""
+    return {"rendimiento": rendimiento.resumen_periodo(repo.serie_patrimonio(username), repo.flujos_externos(username), desde, hasta),
+            "movimientos": repo.movimientos_periodo(username, desde, hasta), "operaciones": repo.operaciones_periodo(username, desde, hasta),
+            "cartera": repo.cartera_a_fecha(username, hasta)}
+
+
+@valuation_bp.route("/compare", methods=["GET"])
+@require_auth
+def compare_periods():
+    """Compara dos periodos (from_a/to_a contra from_b/to_b): rendimiento, movimientos, operaciones y cartera."""
+    username, error = viewed_username()
+    if error:
+        return error
+    try:
+        a = comparacion.periodo(request.args.get("from_a"), request.args.get("to_a"))
+        b = comparacion.periodo(request.args.get("from_b"), request.args.get("to_b"))
+    except ValueError as exc:
+        return jsonify({"error": f"Define los dos periodos (from_a, to_a, from_b, to_b): {exc}"}), 400
+    return jsonify(plano(comparacion.comparar(_periodo(username, *a), _periodo(username, *b))))

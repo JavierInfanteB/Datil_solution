@@ -72,3 +72,37 @@ def flujos_externos(usuario):
         " JOIN usuarios u ON u.id = m.usuario_id WHERE u.usuario = %s AND m.tipo IN ('deposito', 'retiro') ORDER BY m.fecha_hora",
         (usuario,))
     return [(f["fecha"], f["monto_mxn"]) for f in filas]
+
+
+# ---------------------------------------------------------------- comparacion de periodos (RF-10)
+# Los periodos son (desde, hasta]: igual que los flujos del rendimiento, el dia inicial ya esta en su valor inicial.
+
+
+def movimientos_periodo(usuario, desde, hasta):
+    """{tipo: {"n", "monto"}} de depositos, retiros, cupones y vencimientos (monto con signo: el retiro resta)."""
+    filas = c.fetch_all(
+        "SELECT m.tipo, COUNT(*) AS n, SUM(m.monto_mxn) AS monto FROM movimientos_efectivo m JOIN usuarios u ON u.id = m.usuario_id"
+        " WHERE u.usuario = %s AND m.tipo IN ('deposito','retiro','cupon','vencimiento')"
+        " AND (m.fecha_hora AT TIME ZONE 'UTC')::date > %s AND (m.fecha_hora AT TIME ZONE 'UTC')::date <= %s GROUP BY m.tipo",
+        (usuario, desde, hasta))
+    return {f["tipo"]: {"n": f["n"], "monto": f["monto"]} for f in filas}
+
+
+def operaciones_periodo(usuario, desde, hasta):
+    """{lado: {"n", "total"}} de las compras y ventas del periodo."""
+    filas = c.fetch_all(
+        "SELECT t.lado, COUNT(*) AS n, SUM(t.total_mxn) AS total FROM transacciones t JOIN usuarios u ON u.id = t.usuario_id"
+        " WHERE u.usuario = %s AND (t.fecha_hora AT TIME ZONE 'UTC')::date > %s AND (t.fecha_hora AT TIME ZONE 'UTC')::date <= %s GROUP BY t.lado",
+        (usuario, desde, hasta))
+    return {f["lado"]: {"n": f["n"], "total": f["total"]} for f in filas}
+
+
+def cartera_a_fecha(usuario, hasta):
+    """{"fecha_corte", "posiciones"} del ultimo corte de valoracion hasta esa fecha; sin corte, fecha_corte None."""
+    corte = c.fetch_one(
+        "SELECT k.id, k.fecha_corte FROM cortes_valoracion k JOIN usuarios u ON u.id = k.usuario_id"
+        " WHERE u.usuario = %s AND k.fecha_corte <= %s ORDER BY k.fecha_corte DESC, k.id DESC LIMIT 1", (usuario, hasta))
+    if corte is None:
+        return {"fecha_corte": None, "posiciones": []}
+    posiciones = c.fetch_all("SELECT simbolo, tipo, cantidad, valor_mxn FROM cortes_valoracion_posiciones WHERE corte_id = %s ORDER BY id", (corte["id"],))
+    return {"fecha_corte": corte["fecha_corte"], "posiciones": posiciones}
