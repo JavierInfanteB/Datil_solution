@@ -40,7 +40,7 @@ export default function DashboardPage() {
         <main className="datil-content">
           {ActiveModule ? (
             <Suspense fallback={<p role="status">Cargando...</p>}>
-              <ActiveModule section={activeSection} onUnreadChange={setUnread} goTo={(sectionId) => open(activeModule, sectionId)} />
+              <ActiveModule section={activeSection} onUnreadChange={setUnread} goTo={(sectionId) => open(activeModule, sectionId)} goToModule={(moduleId) => open(modules.find((m) => m.id === moduleId))} />
             </Suspense>
           ) : (
             <p>No tienes módulos habilitados todavía. Pide a tu administrador que te asigne los permisos que necesitas.</p>
