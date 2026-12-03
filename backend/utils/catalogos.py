@@ -1,0 +1,137 @@
+"""Cambios a las metodologias versionadas (RF-12): fusionar, validar parametros por clave y numerar la version. Sin I/O.
+
+Un cambio no edita una metodologia: abre una version nueva (la anterior se cierra) con responsable y justificacion. Los
+parametros nuevos se arman fusionando los cambios sobre los vigentes y se validan enteros antes de guardarse, para que
+una version nunca deje al sistema sin un numero necesario o con uno absurdo.
+"""
+import copy
+import re
+
+PRIORIDADES = ("critica", "alta", "media", "baja")
+CATEGORIAS = ("conservador", "moderado", "balanceado", "crecimiento", "agresivo")
+CLAVES_NIVEL = ("cetes", "bonde_d", "bonde_f", "bpa", "udibono", "bono_m", "accion_bajo", "accion_medio", "accion_alto", "accion_sin_calificar")
+CAMBIOS = ("major", "minor", "patch")
+MIN_JUSTIFICACION = 10
+
+
+def fusionar(actual, cambios):
+    """Copia de `actual` con `cambios` encima: los objetos se mezclan y todo lo demas (numeros, listas) se reemplaza."""
+    resultado = copy.deepcopy(actual)
+    for clave, valor in cambios.items():
+        if isinstance(valor, dict) and isinstance(resultado.get(clave), dict):
+            resultado[clave] = fusionar(resultado[clave], valor)
+        else:
+            resultado[clave] = copy.deepcopy(valor)
+    return resultado
+
+
+# ----------------------------------------------------------------------------- validadores
+# Cada uno devuelve la lista de problemas; `validar_parametros` los junta en un solo mensaje.
+
+
+def _numero(valor):
+    return isinstance(valor, (int, float)) and not isinstance(valor, bool)
+
+
+def _entero_positivo(valor):
+    return isinstance(valor, int) and not isinstance(valor, bool) and valor > 0
+
+
+def _porcentaje(parametros, campo, minimo, maximo):
+    valor = parametros.get(campo)
+    if not _numero(valor) or not (minimo < valor <= maximo if minimo >= 0 else minimo < valor < 0):
+        return [f"{campo} debe ser un número {'mayor que 0 y hasta ' + str(maximo) if minimo >= 0 else 'negativo mayor que ' + str(minimo)}"]
+    return []
+
+
+def _limites(p):
+    fallos = [f for campo in ("emisor_pct", "sector_pct", "divisa_extranjera_pct") for f in _porcentaje(p, campo, 0, 100)]
+    fallos += _porcentaje(p, "caida_maxima_pct", -100, 0)
+    dias = p.get("avisos_vencimiento_dias")
+    if not isinstance(dias, list) or not dias or not all(_entero_positivo(d) for d in dias) or len(set(dias)) != len(dias):
+        fallos.append("avisos_vencimiento_dias debe ser una lista no vacía de días enteros positivos sin repetir")
+    sla = p.get("sla_horas")
+    if not isinstance(sla, dict) or set(sla) != set(PRIORIDADES) or not all(_entero_positivo(h) for h in sla.values()):
+        fallos.append(f"sla_horas debe traer horas enteras positivas para: {', '.join(PRIORIDADES)}")
+    else:
+        horas = [sla[pr] for pr in PRIORIDADES]
+        if horas != sorted(horas):
+            fallos.append("sla_horas: una prioridad más alta (critica) no puede tener más plazo que una menor")
+    avisar = p.get("notificar_prioridades")
+    if not isinstance(avisar, list) or not set(avisar) <= set(PRIORIDADES):
+        fallos.append(f"notificar_prioridades debe ser una lista con prioridades de: {', '.join(PRIORIDADES)}")
+    return fallos
+
+
+def _idoneidad(p):
+    fallos = []
+    if not isinstance(p.get("exigir_perfil"), bool):
+        fallos.append("exigir_perfil debe ser verdadero o falso")
+    matriz = p.get("matriz")
+    if not isinstance(matriz, dict) or set(matriz) != set(CATEGORIAS):
+        return fallos + [f"matriz debe traer las categorías: {', '.join(CATEGORIAS)}"]
+    for categoria in CATEGORIAS:
+        fila = matriz[categoria]
+        nivel, renta = (fila.get("nivel_maximo"), fila.get("renta_variable_max_pct")) if isinstance(fila, dict) else (None, None)
+        if not (isinstance(nivel, int) and not isinstance(nivel, bool) and 1 <= nivel <= 5):
+            fallos.append(f"matriz.{categoria}.nivel_maximo debe ser un entero de 1 a 5")
+        if not (_numero(renta) and 0 <= renta <= 100):
+            fallos.append(f"matriz.{categoria}.renta_variable_max_pct debe estar entre 0 y 100")
+    if not fallos:
+        niveles = [matriz[c]["nivel_maximo"] for c in CATEGORIAS]
+        rentas = [matriz[c]["renta_variable_max_pct"] for c in CATEGORIAS]
+        if niveles != sorted(niveles) or rentas != sorted(rentas):
+            fallos.append("matriz: un perfil menos agresivo no puede admitir más riesgo ni más renta variable que uno más agresivo")
+    niveles_riesgo = p.get("nivel_riesgo")
+    if not isinstance(niveles_riesgo, dict) or set(niveles_riesgo) != set(CLAVES_NIVEL) or \
+            not all(isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 5 for v in niveles_riesgo.values()):
+        fallos.append(f"nivel_riesgo debe traer un entero de 1 a 5 para: {', '.join(CLAVES_NIVEL)}")
+    return fallos
+
+
+def _valoracion(p):
+    fallos = [] if p.get("moneda_base") == "MXN" else ["moneda_base debe ser MXN"]
+    if not _entero_positivo(p.get("antiguedad_maxima_precio_dias")):
+        fallos.append("antiguedad_maxima_precio_dias debe ser un entero positivo")
+    return fallos
+
+
+def _rendimiento(p):
+    return [] if _entero_positivo(p.get("anualiza_desde_dias")) else ["anualiza_desde_dias debe ser un entero positivo"]
+
+
+def _libre(p):
+    return [] if p else ["los parámetros no pueden estar vacíos"]
+
+
+VALIDADORES = {"limites": _limites, "idoneidad": _idoneidad, "valoracion": _valoracion, "rendimiento": _rendimiento, "riesgo": _libre}
+CLAVES = tuple(VALIDADORES)
+
+
+def validar_parametros(clave, parametros):
+    if clave not in VALIDADORES:
+        raise ValueError(f"Metodología desconocida: {clave}")
+    if not isinstance(parametros, dict):
+        raise ValueError("Los parámetros deben ser un objeto")
+    fallos = VALIDADORES[clave](parametros)
+    if fallos:
+        raise ValueError("; ".join(fallos))
+
+
+# ------------------------------------------------------------------------------- version
+
+
+def siguiente_version(actual, cambio):
+    if cambio not in CAMBIOS:
+        raise ValueError(f"El tipo de cambio debe ser uno de: {', '.join(CAMBIOS)}")
+    partes = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", actual or "")
+    if partes is None:
+        raise ValueError(f"Versión inválida: {actual}")
+    mayor, menor, parche = map(int, partes.groups())
+    nueva = {"major": (mayor + 1, 0, 0), "minor": (mayor, menor + 1, 0), "patch": (mayor, menor, parche + 1)}[cambio]
+    return "v%d.%d.%d" % nueva
+
+
+def validar_justificacion(texto):
+    if len((texto or "").strip()) < MIN_JUSTIFICACION:
+        raise ValueError(f"Todo cambio exige una justificación de al menos {MIN_JUSTIFICACION} caracteres")
