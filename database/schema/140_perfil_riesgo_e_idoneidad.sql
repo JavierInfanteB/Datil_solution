@@ -17,8 +17,9 @@ INSERT INTO metodologias (clave, version, descripcion, parametros, vigente_desde
                     "accion_bajo": 3, "accion_medio": 4, "accion_alto": 5, "accion_sin_calificar": 4}}',
  DATE '2026-12-01'),
 ('limites', 'v1.0.0',
- 'Limites de concentracion y vigilancia: emisor, sector y moneda extranjera como porcentaje del patrimonio; caida maxima desde el pico; avisos de vencimiento de bonos.',
- '{"emisor_pct": 15, "sector_pct": 35, "divisa_extranjera_pct": 25, "caida_maxima_pct": -10, "avisos_vencimiento_dias": [30, 15, 3]}',
+ 'Limites de concentracion y vigilancia: emisor, sector y moneda extranjera como porcentaje del patrimonio; caida maxima desde el pico; avisos de vencimiento de bonos; plazo (SLA) en horas para atender cada prioridad de alerta y prioridades que se notifican al cliente.',
+ '{"emisor_pct": 15, "sector_pct": 35, "divisa_extranjera_pct": 25, "caida_maxima_pct": -10, "avisos_vencimiento_dias": [30, 15, 3],
+   "sla_horas": {"critica": 4, "alta": 24, "media": 72, "baja": 168}, "notificar_prioridades": ["critica", "alta", "media"]}',
  DATE '2026-12-01');
 
 -- Historial de perfiles: cada evaluacion agrega una fila y la mas reciente es el perfil vigente. De solo insercion.
