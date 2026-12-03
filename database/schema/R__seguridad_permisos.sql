@@ -59,6 +59,9 @@ GRANT INSERT ON cortes_valoracion, cortes_valoracion_posiciones, metodologias, p
 GRANT UPDATE (vigente_hasta) ON metodologias TO datil_app;
 -- Cargas y conciliaciones: lo que se subio y lo que se encontro es evidencia, de solo insercion.
 GRANT INSERT ON cargas, posiciones_externas, conciliaciones, conciliacion_excepciones TO datil_app;
+-- Alertas de monitoreo: solo cambian su estado y sus marcas de tiempo; cada cambio es un evento de solo insercion.
+GRANT INSERT ON alertas_monitoreo, alertas_monitoreo_eventos TO datil_app;
+GRANT UPDATE (estado, atendida_en, cerrada_en) ON alertas_monitoreo TO datil_app;
 
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA datil TO datil_app;
 -- Los permisos futuros no se heredan solos: este script se vuelve a ejecutar en cada arranque (ver run_migrations.py).
