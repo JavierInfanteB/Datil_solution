@@ -10,7 +10,7 @@ const hoy = () => new Date().toISOString().slice(0, 10);
 const haceDias = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
 const porcentaje = (fraccion) => (fraccion == null ? "N/D" : `${(fraccion * 100).toFixed(2)}%`);
 const TIPOS = { deposito: "Depósitos", retiro: "Retiros", cupon: "Cupones", vencimiento: "Vencimientos", compra: "Compras", venta: "Ventas" };
-const CALIDAD = { completa: "Completa", parcial: "Parcial: faltan precios de algunas posiciones" };
+const CALIDAD = { completa: "Completa", parcial: "Parcial (revisa la nota)" };
 
 function Valoracion({ params }) {
   const [cortes, setCortes] = useState(null);
