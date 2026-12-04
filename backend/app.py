@@ -15,6 +15,16 @@ from modules import vigilancia
 from utils import reintentos
 
 
+CABECERAS_DE_SEGURIDAD = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",  # el navegador la ignora sobre HTTP; vale tras el proxy HTTPS
+    "Content-Security-Policy": ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+                                "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"),
+}
+
+
 def create_app():
     app = Flask(__name__, static_folder=Config.STATIC_DIR, static_url_path="")
     app.config.from_object(Config)
@@ -23,6 +33,13 @@ def create_app():
     db.init_app(app)
     reintentos.registrador = vigilancia.registrar_y_vigilar  # cada llamada a Banxico o Yahoo queda registrada y, si cambia el estado de la fuente, abre o cierra un incidente
     register_routes(app)
+
+    @app.after_request
+    def cabeceras_de_seguridad(response):
+        """Cabeceras que endurecen el navegador. La CSP solo permite lo propio: el frontend no carga nada externo."""
+        for nombre, valor in CABECERAS_DE_SEGURIDAD.items():
+            response.headers.setdefault(nombre, valor)
+        return response
 
     if DEMO_READONLY:
         @app.before_request
@@ -49,4 +66,4 @@ def create_app():
 app = create_app()
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    app.run(host="127.0.0.1", port=5000)  # solo desarrollo: sin modo debug y solo en este equipo

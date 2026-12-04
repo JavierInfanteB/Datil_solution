@@ -67,9 +67,16 @@ Todo sale de `GET /api/risk/portfolio`. Son descripciones del pasado: no son una
 
 ## Pruebas automáticas
 
-`main` solo lleva código funcional: las pruebas (`backend/tests`, `database/tests`, `frontend/src/**/*.test.js`) viven en la rama `pruebas` (`git switch pruebas`). Ahí corren así:
+`main` solo lleva código funcional. Las pruebas vigentes del MVP (38 archivos `backend/tests/test_*.py`) viven en la rama **`pruebas-mvp`** (puede ir detrás de `main`: tras traerlas, corre las 38 y revisa los fallos). La rama `pruebas` es anterior al segundo factor (2FA) y sus pruebas de acceso ya no corresponden al login actual.
 
-Necesitan una base **desechable** (se borra su esquema `datil`). Con el contenedor `db` arriba:
+Para correrlas sobre el código de `main`, trae solo la carpeta de pruebas sin cambiar de rama (no se sube a `main`):
+
+```powershell
+git fetch origin
+git checkout origin/pruebas-mvp -- backend/tests
+```
+
+Necesitan una base **desechable** (cada archivo borra su esquema `datil`). Con el contenedor `db` arriba:
 
 ```powershell
 docker compose exec db psql -U datil_owner -d postgres -c "CREATE DATABASE datil_test"
@@ -77,7 +84,8 @@ cd backend
 python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -r requirements.txt
 $env:TEST_DB_NAME="datil_test"; $env:TEST_DB_HOST="localhost"; $env:TEST_DB_PORT="8002"
 $env:POSTGRES_USER="datil_owner"; $env:POSTGRES_PASSWORD="<tu POSTGRES_PASSWORD>"
-python -m unittest discover -s tests -v
+$env:CIFRADO_DATIL="<clave base64 de 32 bytes>"; $env:SECRET_KEY="<clave de prueba>"
+Get-ChildItem tests\test_*.py | ForEach-Object { python -I $_.FullName }
 ```
 
 ## Operación segura

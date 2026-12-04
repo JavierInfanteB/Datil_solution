@@ -1,5 +1,6 @@
 """Configuracion global de la aplicacion Datil Solutions."""
 import os
+import secrets
 from datetime import timedelta
 
 from dotenv import load_dotenv
@@ -21,8 +22,9 @@ def _minutos(nombre, defecto):
 
 
 class Config:
-    # En produccion esto DEBE venir de una variable de entorno real.
-    SECRET_KEY = os.environ.get("SECRET_KEY", "datil-solutions-dev-secret-change-in-prod")
+    # En produccion esto DEBE venir de una variable de entorno real (el Dockerfile la exige). Sin ella se genera una clave
+    # aleatoria solo para este proceso: no hay ningun valor fijo en el codigo con el que se puedan falsificar tokens.
+    SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_urlsafe(48)
 
     # Ventana de inactividad: se reinicia con cada peticion autenticada. El frontend la recibe del servidor
     # (login y /api/auth/verify), asi que solo se cambia aqui: SESION_INACTIVIDAD_MIN (minutos, 10 por defecto).
