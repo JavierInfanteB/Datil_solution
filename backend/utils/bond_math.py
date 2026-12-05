@@ -315,9 +315,10 @@ def bpa_rate(reference_pct, tpfg_pct=None, udi_start=None, udi_end=None, days=No
 
 
 def _dirty_per_unit(lot, as_of, yield_pct):
-    """Precio sucio por unidad de nominal de un lote con cupon fijo, con la formula general de Banxico: cada cupon y el
-    principal se descuentan con (1 + r*Nj/360)^-(j - d/N1), donde Nj son los dias reales de cada periodo, d los dias
-    corridos del vigente y j cuenta los pagos por recibir."""
+    """Precio sucio por unidad de nominal de un lote con cupon fijo: cada cupon y el principal se descuentan periodo por
+    periodo, prod(1 + r*Ni/360)^-1 de los periodos hasta su pago, por (1 + r*N1/360)^(d/N1) de los dias corridos del
+    vigente (Ni: dias reales de cada periodo; d: dias corridos). Con periodos iguales es la formula de Banxico
+    (1 + R)^-(j - d/N); si un pago se recorre por un inhabil, el precio cambia solo lo de esos dias."""
     y = max(yield_pct, 0.0) / 100
     periods = _coupon_periods(lot)
     paid = min(lot.get("coupons_paid", 0), len(periods) - 1)
@@ -325,11 +326,12 @@ def _dirty_per_unit(lot, as_of, yield_pct):
     n1 = (periods[paid][1] - first_start).days
     elapsed = max(0, min((as_of - first_start).days, n1))
     nominal, rate = lot["nominal_value"], _coupon_rate(lot) / 100
-    dirty = 0.0
+    dirty, factor = 0.0, (1 + y * n1 / 360) ** (elapsed / n1)
     for j, (start, pay) in enumerate(periods[paid:], 1):
         days = (pay - start).days
+        factor /= 1 + y * days / 360
         flow = nominal * rate * days / 360 + (nominal if j == len(periods) - paid else 0)
-        dirty += flow / (1 + y * days / 360) ** (j - elapsed / n1)
+        dirty += flow * factor
     return dirty
 
 
