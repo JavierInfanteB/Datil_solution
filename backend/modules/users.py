@@ -119,12 +119,9 @@ def update_user(username):
     if "disabled" in body and username == g.current_user["username"]:
         return jsonify({"error": "No puedes suspender tu propia cuenta"}), 400
     new_role = body.get("role", user["role"])
-    if new_role not in ROLES:
-        return jsonify({"error": "Rol inválido"}), 400
-    if new_role != user["role"] and username == g.current_user["username"]:
-        return jsonify({"error": "No puedes cambiar tu propio rol"}), 400
-    if user["role"] == "usuario" and new_role != "usuario" and not _in_zero(username):
-        return jsonify({"error": "Para dejar de ser cliente debe estar en cero: sin efectivo, posiciones ni órdenes pendientes"}), 409
+    rejected = _role_error(user, new_role)
+    if rejected:
+        return rejected
     error = _check_assignment(users, user, body, role=new_role)
     if error:
         return jsonify({"error": error}), 400
@@ -154,6 +151,19 @@ def update_user(username):
     if orphans:  # ya guardado: se avisa de algo que si paso
         notifications.a_administradores("Clientes sin consultor", _orphans_text(user, new_role, orphans))
     return jsonify(_public(repo.get_user(username=username)))
+
+
+def _role_error(user, new_role):
+    """Respuesta de error si `user` no puede pasar a `new_role`, o None. Un cliente solo deja de serlo en cero."""
+    if new_role not in ROLES:
+        return jsonify({"error": "Rol inválido"}), 400
+    if new_role == user["role"]:
+        return None
+    if user["username"] == g.current_user["username"]:
+        return jsonify({"error": "No puedes cambiar tu propio rol"}), 400
+    if user["role"] == "usuario" and not _in_zero(user["username"]):
+        return jsonify({"error": "Para dejar de ser cliente debe estar en cero: sin efectivo, posiciones ni órdenes pendientes"}), 409
+    return None
 
 
 def _change_role(user, new_role):
