@@ -23,7 +23,7 @@ from db import conciliacion as conciliaciones
 from db import portafolios as cuentas_repo
 from db import portfolio as pf_repo
 from db import valoracion as cortes_repo
-from modules.portafolios import cuenta_de_la_peticion
+from modules.portafolios import cliente_y_portafolio
 from utils.decorators import acting_username, require_auth, require_permission
 from utils.serializacion import plano
 from utils.market_data import get_bond_curve, get_current_price, get_fx_to_mxn
@@ -35,10 +35,7 @@ portfolio_bp = Blueprint("portfolio", __name__, url_prefix="/api/portfolio")
 @require_auth
 @require_permission("portfolio")
 def get_portfolio():
-    username, error = acting_username()
-    if error:
-        return error
-    cuenta, error = cuenta_de_la_peticion(username)
+    username, cuenta, error = cliente_y_portafolio(acting_username)
     if error:
         return error
     vista = build_portfolio_view(username, account_id=cuenta["id"] if cuenta else None)

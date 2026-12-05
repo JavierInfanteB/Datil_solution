@@ -27,16 +27,8 @@ def armar_corte(vista, fecha_corte):
             continue
         posiciones.append(_posicion(fila, vista["fx_rates"]))
 
-    efectivo, invertido = _dinero(vista["cash"]), _dinero(vista["invested_total"])
-    return {
-        "fecha_corte": fecha_corte,
-        "efectivo_mxn": efectivo,
-        "invertido_mxn": invertido,
-        "patrimonio_mxn": efectivo + invertido,
-        "calidad": "parcial" if sin_valor or vista.get("incomplete") else "completa",
-        "nota": "Sin precio de mercado, fuera del corte: " + ", ".join(sin_valor) if sin_valor else None,
-        "posiciones": posiciones,
-    }
+    parcial = bool(sin_valor) or bool(vista.get("incomplete"))
+    return _cabecera(fecha_corte, _dinero(vista["cash"]), _dinero(vista["invested_total"]), parcial, sin_valor, posiciones)
 
 
 def armar_corte_cliente(vistas, fecha_corte):
@@ -47,16 +39,22 @@ def armar_corte_cliente(vistas, fecha_corte):
     """
     partes = [(cuenta, armar_corte(vista, fecha_corte)) for cuenta, vista in vistas]
     sin_valor = sorted({f["symbol"] for _, v in vistas for f in v["holdings"] if f.get("value") is None})
-    efectivo, invertido = _suma(partes, "efectivo_mxn"), _suma(partes, "invertido_mxn")
+    parcial = any(k["calidad"] == "parcial" for _, k in partes)
+    posiciones = [{**p, "cuenta_id": cuenta} for cuenta, k in partes for p in k["posiciones"]]
+    cabecera = _cabecera(fecha_corte, _suma(partes, "efectivo_mxn"), _suma(partes, "invertido_mxn"), parcial, sin_valor, posiciones)
+    return {**cabecera, "portafolios": [_desglose(cuenta, k) for cuenta, k in partes]}
+
+
+def _cabecera(fecha_corte, efectivo, invertido, parcial, sin_valor, posiciones):
+    """Cabecera de un corte: el patrimonio es efectivo + invertido y la nota dice que acciones quedaron fuera por no tener precio."""
     return {
         "fecha_corte": fecha_corte,
         "efectivo_mxn": efectivo,
         "invertido_mxn": invertido,
         "patrimonio_mxn": efectivo + invertido,
-        "calidad": "parcial" if any(k["calidad"] == "parcial" for _, k in partes) else "completa",
+        "calidad": "parcial" if parcial else "completa",
         "nota": "Sin precio de mercado, fuera del corte: " + ", ".join(sin_valor) if sin_valor else None,
-        "posiciones": [{**p, "cuenta_id": cuenta} for cuenta, k in partes for p in k["posiciones"]],
-        "portafolios": [_desglose(cuenta, k) for cuenta, k in partes],
+        "posiciones": posiciones,
     }
 
 

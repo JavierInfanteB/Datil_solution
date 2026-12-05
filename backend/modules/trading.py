@@ -18,7 +18,7 @@ from db import catalogos as catalogos_repo
 from db import connection as c
 from db import portfolio as pf_repo
 from modules import suitability
-from modules.portafolios import cuenta_de_la_peticion
+from modules.portafolios import cliente_y_portafolio
 from utils import audit, bond_engine, bond_math, stock_engine
 from utils.decorators import acting_username, has_permission, require_auth, require_permission
 from utils.market_data import get_bond_curve, get_current_price, get_fx_to_mxn, list_bonds, search_stocks
@@ -54,10 +54,7 @@ def search_available_stocks():
 @require_auth
 @require_permission("trading")
 def get_orders():
-    username, error = acting_username()
-    if error:
-        return error
-    cuenta, error = cuenta_de_la_peticion(username)
+    username, cuenta, error = cliente_y_portafolio(acting_username)
     if error:
         return error
     bond_engine.process_due_events(username)
@@ -81,10 +78,7 @@ def cancel_order(order_id):
 @require_auth
 @require_permission("trading")
 def get_transactions():
-    username, error = acting_username()
-    if error:
-        return error
-    cuenta, error = cuenta_de_la_peticion(username)
+    username, cuenta, error = cliente_y_portafolio(acting_username)
     if error:
         return error
     transactions = pf_repo.transactions_for(username, cuenta["id"] if cuenta else None)
@@ -184,10 +178,7 @@ def buy_asset():
         return error
     audit.record_admin_trade(request.path.rsplit("/", 1)[-1], order)
 
-    username, error = acting_username()
-    if error:
-        return error
-    cuenta, error = cuenta_de_la_peticion(username, activa=True, principal_si_falta=True)
+    username, cuenta, error = cliente_y_portafolio(acting_username, activa=True, principal_si_falta=True)
     if error:
         return error
     bond_engine.process_due_events(username)
@@ -243,10 +234,7 @@ def sell_asset():
         return error
     audit.record_admin_trade(request.path.rsplit("/", 1)[-1], order)
 
-    username, error = acting_username()
-    if error:
-        return error
-    cuenta, error = cuenta_de_la_peticion(username, activa=True, principal_si_falta=True)
+    username, cuenta, error = cliente_y_portafolio(acting_username, activa=True, principal_si_falta=True)
     if error:
         return error
     bond_engine.process_due_events(username)
@@ -323,10 +311,7 @@ def quote_bond_sale(symbol):
     quantity = request.args.get("quantity", type=float)
     if not quantity or quantity <= 0:
         return jsonify({"error": "Cantidad inválida"}), 400
-    username, error = acting_username()
-    if error:
-        return error
-    cuenta, error = cuenta_de_la_peticion(username, principal_si_falta=True)
+    username, cuenta, error = cliente_y_portafolio(acting_username, principal_si_falta=True)
     if error:
         return error
     bond_engine.process_due_events(username)

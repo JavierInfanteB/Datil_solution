@@ -26,6 +26,16 @@ def _no_existe():
     return jsonify({"error": "El portafolio no existe"}), 404
 
 
+def cliente_y_portafolio(quien, **opciones):
+    """(cliente, portafolio pedido, respuesta de error) de una peticion. `quien` resuelve el cliente (acting_username para
+    operar, viewed_username para consultar) y `opciones` van a cuenta_de_la_peticion."""
+    username, error = quien()
+    if error:
+        return None, None, error
+    cuenta, error = cuenta_de_la_peticion(username, **opciones)
+    return username, cuenta, error
+
+
 def cuenta_de_la_peticion(username, activa=False, principal_si_falta=False):
     """(portafolio, respuesta de error) del parametro `account` para el cliente `username`.
 

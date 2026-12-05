@@ -14,7 +14,7 @@ from flask import Blueprint, g, jsonify, request
 
 from db import conciliacion as conciliaciones
 from db import valoracion as repo
-from modules.portafolios import cuenta_de_la_peticion
+from modules.portafolios import cliente_y_portafolio
 from modules.portfolio import portfolio_views
 from utils import audit, comparacion, cortes, rendimiento
 from utils.serializacion import plano
@@ -80,10 +80,7 @@ def get_cut(cut_id):
 @valuation_bp.route("/performance", methods=["GET"])
 @require_auth
 def performance():
-    username, error = viewed_username()
-    if error:
-        return error
-    cuenta, error = cuenta_de_la_peticion(username)
+    username, cuenta, error = cliente_y_portafolio(viewed_username)
     if error:
         return error
     cuenta_id = cuenta["id"] if cuenta else None
@@ -111,10 +108,7 @@ def _periodo(username, desde, hasta, cuenta_id=None):
 @require_auth
 def compare_periods():
     """Compara dos periodos (from_a/to_a contra from_b/to_b): rendimiento, movimientos, operaciones y cartera."""
-    username, error = viewed_username()
-    if error:
-        return error
-    cuenta, error = cuenta_de_la_peticion(username)
+    username, cuenta, error = cliente_y_portafolio(viewed_username)
     if error:
         return error
     cuenta_id = cuenta["id"] if cuenta else None
