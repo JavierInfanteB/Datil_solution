@@ -64,7 +64,13 @@ export default function UsersAdmin({ users, puestos, roles, reload }) {
       run(() => apiClient.delete(`/api/users/${u.username}`), `${u.username} dado de baja.`);
   };
 
-  const update = (username, change) => run(() => apiClient.patch(`/api/users/${username}`, change), "Cambio guardado.");
+  const update = (username, change, okText = "Cambio guardado.") =>
+    run(() => apiClient.patch(`/api/users/${username}`, change), okText);
+
+  const changeRole = (u, role) => {
+    if (window.confirm(`Cambiar a ${u.username} a ${ROLE_LABEL[role]}? Pierde su puesto y sus permisos, y se cierran sus asignaciones con consultores. Un cliente solo cambia de rol si está en cero.`))
+      update(u.username, { role }, `Rol de ${u.username} cambiado. Asígnale el puesto de su nuevo rol.`);
+  };
 
   const create = (e) => {
     e.preventDefault();
@@ -144,7 +150,7 @@ export default function UsersAdmin({ users, puestos, roles, reload }) {
                     aria-label={`Rol de ${u.username}`}
                     value={u.role}
                     disabled={busy || u.username === me.username}
-                    onChange={(e) => update(u.username, { role: e.target.value })}
+                    onChange={(e) => changeRole(u, e.target.value)}
                   >
                     {roles.map((r) => (
                       <option key={r} value={r}>

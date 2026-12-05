@@ -32,11 +32,14 @@ def record_admin_trade(action, order):
                 "client": client}), _ip()))
 
 
-def record_action(action, object_type, object_id, client, after):
-    """Anota una accion de calculo o corte hecha por quien esta en sesion, sobre la cartera de `client` (RF-11)."""
+def record_action(action, object_type, object_id, client, after, before=None):
+    """Anota una accion hecha por quien esta en sesion sobre `client` (un calculo, un corte, un cambio de rol),
+    con el valor anterior cuando lo hay (RF-10)."""
     c.execute(
-        "INSERT INTO auditoria_general (usuario_id, cliente_id, accion, objeto_tipo, objeto_id, despues, ip) VALUES (%s, %s, %s, %s, %s, %s, %s)",
-        (g.current_user["id"], _user_id(client), action, object_type, str(object_id), Jsonb(after), _ip()))
+        "INSERT INTO auditoria_general (usuario_id, cliente_id, accion, objeto_tipo, objeto_id, antes, despues, ip)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+        (g.current_user["id"], _user_id(client), action, object_type, str(object_id),
+         Jsonb(before) if before is not None else None, Jsonb(after), _ip()))
 
 
 def record_denied(reason):

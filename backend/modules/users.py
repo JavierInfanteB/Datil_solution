@@ -9,7 +9,7 @@ from db import connection as c
 from db import portfolio as portfolio_repo
 from seguridad import contrasenas
 from seguridad import repositorio as seguridad_repo
-from utils import notifications
+from utils import audit, notifications
 from utils.accounts import ROLES, load_puestos
 from utils.decorators import require_auth, require_role
 
@@ -122,6 +122,8 @@ def update_user(username):
         return jsonify({"error": "Rol inválido"}), 400
     if new_role != user["role"] and username == g.current_user["username"]:
         return jsonify({"error": "No puedes cambiar tu propio rol"}), 400
+    if user["role"] == "usuario" and new_role != "usuario" and not _in_zero(username):
+        return jsonify({"error": "Para dejar de ser cliente debe estar en cero: sin efectivo, posiciones ni órdenes pendientes"}), 409
     error = _check_assignment(users, user, body, role=new_role)
     if error:
         return jsonify({"error": error}), 400
@@ -145,19 +147,34 @@ def update_user(username):
             elif body["disabled"] and not user["disabled"]:
                 repo.set_state(username, "suspendido")
         if new_role != user["role"]:
-            # Un cliente deja de serlo si cambia de rol, y un consultor que deja de serlo suelta a sus clientes.
-            if new_role != "usuario":
-                repo.set_consultant(username, None)
-            if new_role != "consultor":
-                repo.release_clients_of(username)
-            repo.set_role(username, new_role)
-        _apply_assignment(username, body)
+            _change_role(user, new_role)
+        _apply_assignment(username, body)  # el puesto que venga en el mismo cambio queda despues de vaciar el anterior
     return jsonify(_public(repo.get_user(username=username)))
 
 
-def _balance(username):
-    """Efectivo, posiciones y ordenes pendientes de un usuario: lo que le queda dentro de Datil."""
-    return portfolio_repo.balance_summary(username)
+def _change_role(user, new_role):
+    """Cambia el rol sin arrastrar nada del anterior y lo deja en la bitacora con el antes y el despues.
+
+    Un cliente deja de tener consultor y un consultor que deja de serlo suelta a sus clientes. El puesto y los
+    permisos propios se vacian: eran del rol anterior y el admin le da el puesto del nuevo.
+    """
+    username = user["username"]
+    before = {"rol": user["role"], "puesto": user["puesto"], "permisos": repo.own_permissions(username)}
+    if new_role != "usuario":
+        repo.set_consultant(username, None)
+    if new_role != "consultor":
+        repo.release_clients_of(username)
+    repo.set_role(username, new_role)
+    repo.set_puesto(username, None)
+    repo.set_permissions(username, [])
+    audit.record_action("rol_cambiar", "usuarios", user["id"], username,
+                        {"rol": new_role, "puesto": None, "permisos": []}, before=before)
+
+
+def _in_zero(username):
+    """Sin efectivo, posiciones ni ordenes pendientes: lo que se pide para dar de baja o para dejar de ser cliente."""
+    cash, holdings, pending = portfolio_repo.balance_summary(username)
+    return abs(cash) < 0.005 and not holdings and not pending
 
 
 @users_bp.route("/<username>", methods=["DELETE"])
@@ -171,8 +188,7 @@ def delete_user(username):
         return jsonify({"error": "El usuario no existe"}), 404
     if username == g.current_user["username"]:
         return jsonify({"error": "No puedes darte de baja a ti mismo"}), 400
-    cash, holdings, pending = _balance(username)
-    if abs(cash) >= 0.005 or holdings or pending:
+    if not _in_zero(username):
         return jsonify({"error": "Solo se da de baja a quien está en cero: sin efectivo, posiciones ni órdenes pendientes"}), 409
 
     repo.set_state(username, "baja")
