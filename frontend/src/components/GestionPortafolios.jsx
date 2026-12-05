@@ -10,14 +10,15 @@ export default function GestionPortafolios({ client, portafolios, onCambio }) {
   const abiertos = activos(portafolios);
   const cerrados = (portafolios ?? []).filter((p) => p.status !== "activa");
   const [nuevo, setNuevo] = useState({ nombre: "", objetivo: "" });
-  const [traspaso, setTraspaso] = useState({ de: "", a: "", monto: "" });
+  const [traspaso, setTraspaso] = useState({ otro: "", sentido: "asignar", monto: "" });
   const [mensaje, setMensaje] = useState(null); // { donde: "abrir" | "traspaso", ok, texto }
   const [ocupado, setOcupado] = useState(false);
 
-  // Origen y destino elegidos; mientras no se elijan, el primero y el siguiente distinto.
-  const de = abiertos.find((p) => String(p.id) === traspaso.de) ?? abiertos[0];
-  const destinos = abiertos.filter((p) => p.id !== de?.id);
-  const a = destinos.find((p) => String(p.id) === traspaso.a) ?? destinos[0];
+  // El Principal es la cuenta general: todo traspaso va de él a otro portafolio o de regreso a él.
+  const principal = abiertos.find((p) => p.principal);
+  const otros = abiertos.filter((p) => !p.principal);
+  const otro = otros.find((p) => String(p.id) === traspaso.otro) ?? otros[0];
+  const [de, a] = traspaso.sentido === "regresar" ? [otro, principal] : [principal, otro];
 
   const enviar = async (donde, peticion, exito, respaldo) => {
     setOcupado(true);
@@ -99,22 +100,24 @@ export default function GestionPortafolios({ client, portafolios, onCambio }) {
       {de && a && (
         <>
           <h3 className="datil-subheading">Traspasar efectivo</h3>
+          <p className="datil-period-tag">
+            {`El dinero llega a «${principal.name}» y de ahí se reparte. Para moverlo entre dos portafolios, regrésalo primero a «${principal.name}».`}
+          </p>
           <form onSubmit={traspasar}>
             <div className="datil-form-row">
               <label>
-                De
-                <select value={de.id} onChange={(e) => setTraspaso({ ...traspaso, de: e.target.value })}>
-                  {abiertos.map((p) => (
+                Portafolio
+                <select value={otro.id} onChange={(e) => setTraspaso({ ...traspaso, otro: e.target.value })}>
+                  {otros.map((p) => (
                     <option key={p.id} value={p.id}>{`${p.name} · ${formatCurrency(p.cash)}`}</option>
                   ))}
                 </select>
               </label>
               <label>
-                A
-                <select value={a.id} onChange={(e) => setTraspaso({ ...traspaso, a: e.target.value })}>
-                  {destinos.map((p) => (
-                    <option key={p.id} value={p.id}>{`${p.name} · ${formatCurrency(p.cash)}`}</option>
-                  ))}
+                Sentido
+                <select value={traspaso.sentido} onChange={(e) => setTraspaso({ ...traspaso, sentido: e.target.value })}>
+                  <option value="asignar">{`De «${principal.name}» (${formatCurrency(principal.cash)}) a «${otro.name}»`}</option>
+                  <option value="regresar">{`De «${otro.name}» a «${principal.name}»`}</option>
                 </select>
               </label>
               <label>

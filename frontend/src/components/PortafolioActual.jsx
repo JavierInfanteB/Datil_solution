@@ -102,7 +102,7 @@ export default function PortafolioActual({ cuenta, client, vacio, onCambio }) {
             </>
           ) : (
             <>
-              <p>{`«${cuenta.name}» todavía tiene efectivo o posiciones. Traspasa su efectivo a otro portafolio y vende sus posiciones; después podrás cerrarlo.`}</p>
+              <p>{`«${cuenta.name}» todavía tiene efectivo o posiciones. Regresa su efectivo al Principal y vende sus posiciones; después podrás cerrarlo.`}</p>
               <div className="datil-actions">
                 <button type="button" className="datil-btn datil-btn-secondary" onClick={() => setPaso(null)}>
                   Entendido
