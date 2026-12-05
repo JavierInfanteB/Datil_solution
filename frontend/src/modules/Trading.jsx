@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import apiClient from "../api/client";
+import { PortafolioSelector } from "../components/Portafolios";
+import { activos, usePortafolios } from "../utils/portafolios";
 import { Meter, RiskBadge, StockRiskDetail } from "../components/RiskParts";
 import Select from "../components/Select";
 import StockCompare from "../components/StockCompare";
@@ -44,17 +46,36 @@ export default function Trading({ section, client }) {
   const [idoneidad, setIdoneidad] = useState(null);
   const [justificacion, setJustificacion] = useState("");
   const [confirmaCliente, setConfirmaCliente] = useState(false);
+  // Portafolio en el que se compra o vende: el Principal mientras no se elija otro.
+  const [portafolios, recargarPortafolios] = usePortafolios(client);
+  const abiertos = activos(portafolios);
+  const [cuentaId, setCuentaId] = useState(null);
+  const cuenta = abiertos.find((p) => p.id === cuentaId) ?? abiertos.find((p) => p.principal) ?? null;
+  const account = cuenta?.id; // sin lista (o sin portafolios) el servidor usa el Principal
+  const varios = abiertos.length > 1;
+  const listaLista = portafolios !== null;
 
   const loadOrders = () => {
     apiClient.get("/api/trading/orders", { params }).then(({ data }) => setOrders(data));
   };
 
+  const elegirPortafolio = (id) => {
+    setCuentaId(id);
+    setMessage(null);
+    setIdoneidad(null);
+  };
+
+  // Lo que hay para vender sale del portafolio elegido.
   useEffect(() => {
-    apiClient.get("/api/portfolio", { params }).then(({ data }) => {
+    if (!listaLista) return;
+    apiClient.get("/api/portfolio", { params: { client, account } }).then(({ data }) => {
       const owned = data.holdings.filter((h) => h.type === "accion");
       setHoldings(owned);
-      if (owned[0]) setStockSymbol({ symbol: owned[0].symbol, name: owned[0].name });
+      setStockSymbol((actual) => actual ?? (owned[0] ? { symbol: owned[0].symbol, name: owned[0].name } : null));
     });
+  }, [client, account, listaLista]);
+
+  useEffect(() => {
     apiClient.get("/api/trading/bonds").then(({ data }) => {
       setBonds(data);
       setBondSymbol(data[0]?.symbol ?? "");
@@ -69,10 +90,10 @@ export default function Trading({ section, client }) {
     setQuote(null);
     if (tab !== "bono" || !bondSymbol || !(Number(quantity) > 0)) return;
     apiClient
-      .get(`/api/trading/bonds/${bondSymbol}/quote`, { params: { quantity: Number(quantity), client } })
+      .get(`/api/trading/bonds/${bondSymbol}/quote`, { params: { quantity: Number(quantity), client, account } })
       .then(({ data }) => setQuote(data))
       .catch(() => setQuote(null));
-  }, [tab, bondSymbol, quantity, orders]);
+  }, [tab, bondSymbol, quantity, orders, account]);
   const activeBond = bonds.find((b) => b.symbol === bondSymbol);
 
   useEffect(() => {
@@ -108,6 +129,7 @@ export default function Trading({ section, client }) {
         name: tab === "accion" ? stockSymbol?.name : undefined,
         reinvest: tab === "bono" && action === "buy" ? reinvest : undefined,
         client,
+        account,
       });
       let alertInfo = "";
       if (action === "buy" && !client) {
@@ -121,7 +143,9 @@ export default function Trading({ section, client }) {
         }
         setAlertForm({ loss: "", gain: "", indication: "aviso" });
       }
-      const cashInfo = data.cash != null ? ` Efectivo disponible: ${formatCurrency(data.cash)}` : "";
+      const cashInfo =
+        data.cash == null ? "" : varios ? ` Efectivo disponible en «${cuenta.name}»: ${formatCurrency(data.cash)}` : ` Efectivo disponible: ${formatCurrency(data.cash)}`;
+      recargarPortafolios();
       setIdoneidad(null);
       setJustificacion("");
       setConfirmaCliente(false);
@@ -193,6 +217,7 @@ export default function Trading({ section, client }) {
   return (
     <section className="datil-card">
       <h2>Comprar / Vender · {section.name}</h2>
+      <PortafolioSelector portafolios={abiertos} value={cuenta?.id ?? null} onChange={elegirPortafolio} conTotal={false} conEfectivo />
 
       <div className="datil-form-row">
         <label className="datil-field-wide">
@@ -267,7 +292,7 @@ export default function Trading({ section, client }) {
 
       {tab === "accion" && holdings.length > 0 && (
         <div className="datil-quick-picks">
-          <span className="datil-label">En tu cartera</span>
+          <span className="datil-label">{varios ? `En «${cuenta.name}»` : "En tu cartera"}</span>
           <div className="datil-quick-pick-list">
             {holdings.map((h) => (
               <button
@@ -522,6 +547,7 @@ export default function Trading({ section, client }) {
             <thead>
               <tr>
                 <th>Símbolo</th>
+                {varios && <th>Portafolio</th>}
                 <th className="datil-col-num">Monto o títulos</th>
                 <th>Subasta</th>
                 <th><span className="datil-sr-only">Acciones</span></th>
@@ -534,6 +560,7 @@ export default function Trading({ section, client }) {
                     {order.symbol}
                     {order.source === "reinversión" && <span className="datil-period-tag"> · reinversión al vencer</span>}
                   </td>
+                  {varios && <td>{order.account}</td>}
                   <td className="datil-col-num">{order.amount_mxn != null ? `${formatCurrency(order.amount_mxn)}` : order.quantity}</td>
                   <td>{order.scheduled_date}</td>
                   <td className="datil-col-num">
