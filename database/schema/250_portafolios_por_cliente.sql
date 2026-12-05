@@ -146,6 +146,9 @@ ALTER TABLE cortes_valoracion_posiciones ALTER COLUMN cuenta_id SET NOT NULL;
 
 CREATE TRIGGER trg_cortes_cuentas_inmutable BEFORE UPDATE OR DELETE ON cortes_valoracion_cuentas
     FOR EACH ROW EXECUTE FUNCTION fn_registro_inmutable();
+-- Como las demas tablas de evidencia (170): el TRUNCATE no pasa por los triggers por fila.
+CREATE TRIGGER trg_cortes_valoracion_cuentas_no_truncar BEFORE TRUNCATE ON cortes_valoracion_cuentas
+    FOR EACH STATEMENT EXECUTE FUNCTION fn_registro_no_truncar();
 
 -- ---------------------------------------------------------------- 5) reglas que viven en la base
 -- El Principal nace con el cliente (y con quien vuelve a ser cliente). SECURITY DEFINER: la aplicacion no puede marcar
