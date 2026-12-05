@@ -10,7 +10,7 @@ el 10 depende de personas y no se puede cerrar con código.** Abajo, requisito p
 
 | RF | Qué pide | Dónde está | Pruebas | Falta o límite |
 |---|---|---|---|---|
-| 01 | Clientes, cuentas, portafolios, instrumentos; acceso por rol y ámbito | usuarios y asignaciones (`modules/admin`, `consultant`, `permissions`), catálogo de instrumentos | `test_permisos_modulos` | Cada cliente tiene **una** cuenta y **un** portafolio; el caso habla de varios |
+| 01 | Clientes, cuentas, portafolios, instrumentos; acceso por rol y ámbito | usuarios y asignaciones (`modules/admin`, `consultant`, `permissions`), catálogo de instrumentos; **varios portafolios por cliente** (migración 250, tabla `cuentas`; `modules/portafolios`, `db/portafolios`, `utils/portafolios`): cada uno con su efectivo, posiciones, órdenes y movimientos; el cliente los abre, renombra, cierra (solo vacíos; el Principal no) y traspasa efectivo entre ellos, todo en la bitácora | `test_permisos_modulos`, `test_portafolios`, `test_portafolios_db`, `test_portafolios_api` | Un cliente tiene una sola cuenta de efectivo base en pesos; los portafolios son las divisiones de esa cuenta (5 dic) |
 | 02 | Integrar posiciones, transacciones, saldos, eventos corporativos y datos de mercado, con estado, fecha, origen, validaciones y errores | cargas de precios, movimientos, posiciones y **eventos** (`utils/ingesta`, `db/cargas`, `modules/ingestion`) | `test_ingesta`, `test_cargas_db`, `test_ingestion_api`, `test_eventos`, `test_eventos_api` | Un split se registra y se avisa; aplicarlo a las posiciones es una corrección controlada de operaciones, no automática. Las compras y ventas se hacen en la plataforma, no se cargan |
 | 03 | Valorar cartera por fecha de corte con metodología parametrizable y evidencia | `utils/cortes`, `db/valoracion`, metodología `valoracion` versionada | `test_cortes`, `test_cortes_valoracion_db`, `test_valoracion_api` | — |
 | 04 | Rendimiento absoluto y relativo con flujos y costos | `utils/rendimiento` (TWR y MWR), `utils/comparacion` | `test_rendimiento`, `test_comparacion`, `test_comparacion_api` | Los **costos de transacción** no se modelan por separado; solo los flujos externos |
@@ -27,7 +27,7 @@ el 10 depende de personas y no se puede cerrar con código.** Abajo, requisito p
 
 | # | Criterio | Estado | Evidencia |
 |---|---|---|---|
-| 1 | Vista consolidada por cliente, cuenta y portafolio con fecha de corte | Cumple, con el límite de una cuenta por cliente (RF-01) | tablero y cartera con `fecha_corte` |
+| 1 | Vista consolidada por cliente, cuenta y portafolio con fecha de corte | Cumple | tablero y cartera con `fecha_corte`; la cartera se ve en total o por portafolio, y el total es la suma exacta de sus portafolios (la misma acción en dos es una fila que dice cuánto hay en cada uno). El corte guarda el desglose por portafolio; el rendimiento y la comparación se piden del total o de uno (`account`). `test_portafolios_api` y recorrido en el navegador (5 dic) |
 | 2 | Valoración y rendimiento explicables y reproducibles | Cumple | cortes con metodología y versión; `test_cortes`, `test_rendimiento` |
 | 3 | Reglas de perfil y elegibilidad consistentes y con evidencia | Cumple | `test_idoneidad*`, `test_perfil_riesgo` |
 | 4 | Alertas generadas, notificadas y gestionadas por prioridad y SLA | Cumple | `test_monitoreo*`, `test_ciclo_alerta`, `test_entrega*` |
@@ -43,10 +43,11 @@ el 10 depende de personas y no se puede cerrar con código.** Abajo, requisito p
 1. Firma y aceptación de usuarios clave (criterio 10) y aprobación de los objetivos de servicio (criterio 9).
 2. Probar Telegram y el correo contra los servicios reales (un aviso de prueba por canal) y dejar configurado el SMTP en el despliegue.
 3. Respaldos programados y ensayo de restauración; política de retención; cifrado del volumen y TLS en el despliegue.
-4. Varias cuentas y portafolios por cliente (hoy una).
-5. Costos de transacción en el rendimiento.
-6. Separar quien propone y quien aprueba un cambio de metodología o de moneda.
-7. Prueba de carga con usuarios concurrentes.
+4. Costos de transacción en el rendimiento.
+5. Separar quien propone y quien aprueba un cambio de metodología o de moneda.
+6. Prueba de carga con usuarios concurrentes.
+
+(Varios portafolios por cliente quedó hecho el 5 de diciembre: ver RF-01 y criterio 1.)
 
 ## 4. Calidad del código nuevo
 
