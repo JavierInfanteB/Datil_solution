@@ -148,7 +148,9 @@ def resumen_periodo(serie, flujos, desde, hasta):
     """Rendimiento y movimientos de la cartera entre dos fechas.
 
     `serie` es {fecha: patrimonio de cierre} y `flujos` es [(fecha, monto)] con depositos positivos y
-    retiros negativos. El valor de un dia sin cierre es el ultimo anterior (0 si todavia no hay).
+    retiros negativos. El valor de un dia sin cierre es el ultimo cierre anterior (0 si todavia no hay)
+    mas los flujos posteriores a ese cierre: se supone que el mercado no se movio, pero el dinero que entro
+    o salio si cuenta (metodologia v1.1.0). Sin esto un deposito sin corte despues se veia como perdida.
     """
     if hasta < desde:
         raise ValueError("La fecha final no puede ser anterior a la inicial")
@@ -157,7 +159,9 @@ def resumen_periodo(serie, flujos, desde, hasta):
 
     def valor_en(dia):
         previos = [d for d in dias_con_cierre if d <= dia]
-        return serie[previos[-1]] if previos else Decimal(0)
+        ultimo = previos[-1] if previos else None
+        cierre = serie[ultimo] if ultimo else Decimal(0)
+        return cierre + sum((m for d, m in flujos if (ultimo is None or d > ultimo) and d <= dia), Decimal(0))
 
     en_periodo = [(d, m) for d, m in flujos if desde < d <= hasta]
     valor_inicial, valor_final = valor_en(desde), valor_en(hasta)
