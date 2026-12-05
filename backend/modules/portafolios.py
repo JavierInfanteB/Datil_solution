@@ -196,9 +196,15 @@ def _pedido_de_traspaso(cuerpo):
 
 
 def _traspaso_imposible(origen, destino, monto):
-    """Respuesta de error si el traspaso no se puede hacer (otro cliente, cerrado o sin saldo), o None."""
+    """Respuesta de error si el traspaso no se puede hacer (otro cliente, sin pasar por el Principal, cerrado o sin saldo), o None.
+
+    El Principal es la cuenta general del cliente: ahi llegan los depositos y de ahi se reparte a los demas portafolios.
+    """
     if origen is None or destino is None:
         return _no_existe()
+    if not (origen["principal"] or destino["principal"]):
+        return jsonify({"error": f"El efectivo se reparte desde el Principal: regresa el dinero de «{origen['nombre']}» al Principal"
+                                 f" y de ahí pásalo a «{destino['nombre']}»"}), 409
     cerrada = next((k for k in (origen, destino) if k["estado"] != "activa"), None)
     if cerrada:
         return jsonify({"error": f"El portafolio «{cerrada['nombre']}» está cerrado"}), 409
