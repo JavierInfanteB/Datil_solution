@@ -68,8 +68,10 @@ export default function UsersAdmin({ users, puestos, roles, reload }) {
     run(() => apiClient.patch(`/api/users/${username}`, change), okText);
 
   const changeRole = (u, role) => {
+    const orphans = u.role === "consultor" ? users.filter((x) => x.consultant === u.username).length : 0;
+    const orphansText = orphans ? ` Sus ${orphans} cliente(s) quedan sin consultor: asígnales otro en la columna Consultor.` : "";
     if (window.confirm(`Cambiar a ${u.username} a ${ROLE_LABEL[role]}? Pierde su puesto y sus permisos, y se cierran sus asignaciones con consultores. Un cliente solo cambia de rol si está en cero.`))
-      update(u.username, { role }, `Rol de ${u.username} cambiado. Asígnale el puesto de su nuevo rol.`);
+      update(u.username, { role }, `Rol de ${u.username} cambiado. Asígnale el puesto de su nuevo rol.${orphansText}`);
   };
 
   const create = (e) => {
