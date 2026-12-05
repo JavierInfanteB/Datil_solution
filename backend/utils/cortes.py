@@ -39,6 +39,29 @@ def armar_corte(vista, fecha_corte):
     }
 
 
+def armar_corte_cliente(vistas, fecha_corte):
+    """Corte del cliente a partir de cada portafolio valuado: [(id del portafolio, vista)].
+
+    Cada portafolio se corta por separado; la cabecera es la suma exacta de sus portafolios (en centavos, sin volver a
+    redondear) y cada posicion dice de que portafolio es. El corte es parcial si algun portafolio lo es.
+    """
+    partes = [(cuenta, armar_corte(vista, fecha_corte)) for cuenta, vista in vistas]
+    sin_valor = sorted({f["symbol"] for _, v in vistas for f in v["holdings"] if f.get("value") is None})
+    efectivo = sum((k["efectivo_mxn"] for _, k in partes), Decimal("0.00"))
+    invertido = sum((k["invertido_mxn"] for _, k in partes), Decimal("0.00"))
+    return {
+        "fecha_corte": fecha_corte,
+        "efectivo_mxn": efectivo,
+        "invertido_mxn": invertido,
+        "patrimonio_mxn": efectivo + invertido,
+        "calidad": "parcial" if any(k["calidad"] == "parcial" for _, k in partes) else "completa",
+        "nota": "Sin precio de mercado, fuera del corte: " + ", ".join(sin_valor) if sin_valor else None,
+        "posiciones": [{**p, "cuenta_id": cuenta} for cuenta, k in partes for p in k["posiciones"]],
+        "portafolios": [{"cuenta_id": cuenta, "efectivo_mxn": k["efectivo_mxn"], "invertido_mxn": k["invertido_mxn"],
+                         "patrimonio_mxn": k["patrimonio_mxn"]} for cuenta, k in partes],
+    }
+
+
 def _posicion(fila, tipos_de_cambio):
     cantidad, valor = Decimal(str(fila["quantity"])), _dinero(fila["value"])
     if fila["type"] == "bono":
