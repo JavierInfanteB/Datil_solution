@@ -7,6 +7,9 @@ convierte desde la moneda de su bolsa (ver utils/stock_engine). Los
 bonos/CETES si son un catalogo curado (necesitan un series_id de Banxico)
 y solo se subastan un dia fijo a la semana: comprar otro dia agenda una
 orden pendiente en vez de ejecutarse de inmediato (ver utils/bond_engine).
+
+Cada compra y venta ocurre dentro de un portafolio del cliente (`account`; el Principal si no se indica): usa solo el
+efectivo de ese portafolio y vende solo lo que hay en el.
 """
 
 from flask import Blueprint, g, jsonify, request
@@ -15,6 +18,7 @@ from db import catalogos as catalogos_repo
 from db import connection as c
 from db import portfolio as pf_repo
 from modules import suitability
+from modules.portafolios import cuenta_de_la_peticion
 from utils import audit, bond_engine, bond_math, stock_engine
 from utils.decorators import acting_username, has_permission, require_auth, require_permission
 from utils.market_data import get_bond_curve, get_current_price, get_fx_to_mxn, list_bonds, search_stocks
@@ -53,8 +57,11 @@ def get_orders():
     username, error = acting_username()
     if error:
         return error
+    cuenta, error = cuenta_de_la_peticion(username)
+    if error:
+        return error
     bond_engine.process_due_events(username)
-    return jsonify(bond_engine.list_orders(username))
+    return jsonify(bond_engine.list_orders(username, cuenta["id"] if cuenta else None))
 
 
 @trading_bp.route("/orders/<order_id>/cancel", methods=["POST"])
@@ -77,7 +84,10 @@ def get_transactions():
     username, error = acting_username()
     if error:
         return error
-    transactions = pf_repo.transactions_for(username)
+    cuenta, error = cuenta_de_la_peticion(username)
+    if error:
+        return error
+    transactions = pf_repo.transactions_for(username, cuenta["id"] if cuenta else None)
     return jsonify(sorted(transactions, key=lambda t: t["date"], reverse=True))
 
 
@@ -177,6 +187,9 @@ def buy_asset():
     username, error = acting_username()
     if error:
         return error
+    cuenta, error = cuenta_de_la_peticion(username, activa=True, principal_si_falta=True)
+    if error:
+        return error
     bond_engine.process_due_events(username)
     ack = (request.get_json(silent=True) or {}).get("suitability_ack")
 
@@ -186,7 +199,8 @@ def buy_asset():
         if error:
             return error
         with c.transaction():  # la orden y su excepcion de idoneidad se guardan juntas o ninguna
-            pending = bond_engine.schedule_purchase(username, bond, order["name"], order["amount_mxn"], order["reinvest"])
+            pending = bond_engine.schedule_purchase(username, bond, order["name"], order["amount_mxn"], order["reinvest"],
+                                                    cuenta["id"])
             _record_exception(username, order, excepcion)
         return jsonify({
             "message": (
@@ -207,7 +221,7 @@ def buy_asset():
     excepcion, error = _suitability_gate(username, order, ack, price_data=price_data, fx_rate=fx_rate)
     if error:
         return error
-    with pf_repo.portfolio_tx(username) as session:
+    with pf_repo.portfolio_tx(username, cuenta["id"]) as session:
         transaction, err = stock_engine.buy(
             session.portfolio, order["symbol"], order["name"], order["quantity"],
             price_data["price"], price_data["currency"], fx_rate,
@@ -232,6 +246,9 @@ def sell_asset():
     username, error = acting_username()
     if error:
         return error
+    cuenta, error = cuenta_de_la_peticion(username, activa=True, principal_si_falta=True)
+    if error:
+        return error
     bond_engine.process_due_events(username)
 
     if order["asset_type"] == "bono":
@@ -240,7 +257,7 @@ def sell_asset():
             curve = get_bond_curve()
         except Exception:
             return jsonify({"error": "No se pudo obtener la tasa de mercado para valuar la venta"}), 502
-        with pf_repo.portfolio_tx(username) as session:
+        with pf_repo.portfolio_tx(username, cuenta["id"]) as session:
             proceeds, pnl, events, err = bond_engine.sell_bond_lots(
                 session.portfolio, order["symbol"], order["quantity"], curve
             )
@@ -255,9 +272,9 @@ def sell_asset():
             "realized_pnl_mxn": pnl,
         })
 
-    holding = stock_engine.find_holding(pf_repo.get_portfolio(username), order["symbol"])
+    holding = stock_engine.find_holding(pf_repo.get_portfolio(username, cuenta["id"]), order["symbol"])
     if not holding or holding["quantity"] < order["quantity"]:
-        return jsonify({"error": "No tienes suficiente cantidad para vender"}), 400
+        return jsonify({"error": f"No tienes suficiente cantidad para vender en «{cuenta['nombre']}»"}), 400
 
     try:
         price_data = get_current_price(order["symbol"], order["asset_type"])
@@ -265,7 +282,7 @@ def sell_asset():
     except Exception:
         return jsonify({"error": "No se pudo obtener el precio actual"}), 502
 
-    with pf_repo.portfolio_tx(username) as session:  # la cartera se vuelve a leer ya con el cliente bloqueado
+    with pf_repo.portfolio_tx(username, cuenta["id"]) as session:  # la cartera se vuelve a leer ya con el cliente bloqueado
         transaction, err = stock_engine.sell(
             session.portfolio, order["symbol"], order["quantity"],
             price_data["price"], price_data["currency"], fx_rate,
@@ -288,7 +305,10 @@ def set_lot_reinvest(lot_id):
     username, error = acting_username()
     if error:
         return error
-    with pf_repo.portfolio_tx(username) as session:
+    account_id = pf_repo.lot_account(username, lot_id)
+    if account_id is None:
+        return jsonify({"error": "El lote no existe"}), 400
+    with pf_repo.portfolio_tx(username, account_id) as session:
         error = bond_engine.set_lot_reinvest(session.portfolio, lot_id, mode)
         if error:
             return jsonify({"error": error}), 400
@@ -306,8 +326,11 @@ def quote_bond_sale(symbol):
     username, error = acting_username()
     if error:
         return error
+    cuenta, error = cuenta_de_la_peticion(username, principal_si_falta=True)
+    if error:
+        return error
     bond_engine.process_due_events(username)
-    portfolio = pf_repo.get_portfolio(username)
+    portfolio = pf_repo.get_portfolio(username, cuenta["id"])
     sellable = sum(h["quantity"] for h in bond_engine.sellable_lots(portfolio, symbol.upper()))
     try:
         proceeds, pnl, error = bond_engine.quote_sale(portfolio, symbol.upper(), quantity, get_bond_curve())

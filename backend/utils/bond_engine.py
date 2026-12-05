@@ -21,6 +21,7 @@ import uuid
 from datetime import date, datetime, timezone
 
 from config import DEMO_READONLY
+from db import connection as c
 from db import portfolio as pf_repo
 from utils import bond_math, calendar_mx
 from utils.market_data import (get_bond_auction_rate, get_bond_auction_term, get_bond_price_on, get_bpa_start_rate,
@@ -174,11 +175,14 @@ def process_due_events(username):
     """Ejecuta ordenes vencidas, abona cupones del Bono M y redime lo que ya
     llego a su vencimiento. Se llama de forma perezosa en cada lectura de
     cartera: para esta app de demostracion no hace falta un scheduler/cron.
-    Corre en una sola transaccion con el cliente bloqueado: si algo falla no se aplica nada."""
+    Recorre cada portafolio activo del cliente (lo de cada uno se paga y se compra en ese mismo portafolio), todos en una
+    sola transaccion con el cliente bloqueado: si algo falla no se aplica nada."""
     if DEMO_READONLY:
         return  # en modo de pruebas ni los GET modifican la base
-    with pf_repo.portfolio_tx(username) as session:
-        _process_due_events(session)
+    with c.transaction():
+        for account_id in pf_repo.active_account_ids(username):
+            with pf_repo.portfolio_tx(username, account_id) as session:
+                _process_due_events(session)
 
 
 def _process_due_events(session):
@@ -302,10 +306,11 @@ def _sync_reinvestments(portfolio, user_orders):
     return changed
 
 
-def schedule_purchase(username, bond, name, amount_mxn, reinvest="none"):
-    """Orden de compra por monto para la proxima subasta. `reinvest` es lo que hara el lote que resulte al vencer."""
+def schedule_purchase(username, bond, name, amount_mxn, reinvest="none", account_id=None):
+    """Orden de compra por monto para la proxima subasta, en el portafolio `account_id` (el Principal si es None).
+    `reinvest` es lo que hara el lote que resulte al vencer."""
     order = _new_order(bond["symbol"], name, None, next_scheduled_purchase_date(), reinvest, amount_mxn=round(amount_mxn, 2))
-    with pf_repo.portfolio_tx(username) as session:
+    with pf_repo.portfolio_tx(username, account_id) as session:
         session.orders.append(order)
     return order
 
@@ -326,7 +331,10 @@ def cancel_order(username, order_id, today=None):
     """Cancela una orden pendiente: una compra, hasta el dia anterior a su subasta; una reinversion, hasta 3 dias habiles
     antes del vencimiento de su lote (y el lote deja de reinvertirse). Devuelve (orden, error)."""
     today = today or date.today()
-    with pf_repo.portfolio_tx(username) as session:
+    account_id = pf_repo.order_account(username, order_id)
+    if account_id is None:
+        return None, "La orden no existe o ya no se puede cancelar"
+    with pf_repo.portfolio_tx(username, account_id) as session:
         order = next((o for o in session.orders if o["id"] == order_id), None)
         if order is None or order["status"] != "pending":
             return None, "La orden no existe o ya no se puede cancelar"
@@ -346,8 +354,8 @@ def cancel_order(username, order_id, today=None):
     return dict(order), None
 
 
-def list_orders(username):
-    return pf_repo.list_orders(username)
+def list_orders(username, account_id=None):
+    return pf_repo.list_orders(username, account_id)
 
 
 def sellable_lots(portfolio, symbol, today=None):

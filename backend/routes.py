@@ -13,6 +13,7 @@ from modules.notifications import notifications_bp
 from modules.permissions import permissions_bp
 from modules.plan import plan_bp
 from modules.portfolio import portfolio_bp
+from modules.portafolios import portafolios_bp
 from modules.reconciliation import reconciliation_bp
 from modules.risk import risk_bp
 from modules.suitability import suitability_bp
@@ -28,6 +29,7 @@ def register_routes(app):
     app.register_blueprint(auth_bp)
     app.register_blueprint(seguridad_bp)
     app.register_blueprint(portfolio_bp)
+    app.register_blueprint(portafolios_bp)
     app.register_blueprint(trading_bp)
     app.register_blueprint(history_bp)
     app.register_blueprint(risk_bp)

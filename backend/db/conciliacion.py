@@ -13,8 +13,11 @@ def transacciones_acciones():
 
 
 def posiciones_guardadas():
+    """{(usuario, simbolo): cantidad} de acciones: la misma accion en varios portafolios del cliente se suma, igual que sus
+    transacciones al reconstruirla."""
     return {(f["usuario"], f["simbolo"]): f["cantidad"] for f in c.fetch_all(
-        "SELECT u.usuario, p.simbolo, p.cantidad FROM posiciones_accion p JOIN usuarios u ON u.id = p.usuario_id")}
+        "SELECT u.usuario, p.simbolo, SUM(p.cantidad) AS cantidad FROM posiciones_accion p JOIN usuarios u ON u.id = p.usuario_id"
+        " GROUP BY u.usuario, p.simbolo")}
 
 
 def posiciones_propias():

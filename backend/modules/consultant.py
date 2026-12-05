@@ -11,6 +11,7 @@ from datetime import date, timedelta
 from flask import Blueprint, g, jsonify, request
 
 from modules.insights import build_insights, pnl_row
+from modules.portafolios import cuenta_de_la_peticion
 from modules.portfolio import build_portfolio_view
 from modules.risk import BENCHMARK, assess, load_stock, portfolio_risk_for
 from modules.plan import parse_note, period_report, requested_period, GOALS, NOTES
@@ -124,8 +125,11 @@ def client_detail(username):
     client = _client(username)
     if client is None:
         return jsonify({"error": "Cliente no encontrado"}), 404
+    cuenta, error = cuenta_de_la_peticion(username)  # un portafolio del cliente, o su total
+    if error:
+        return error
 
-    view = build_portfolio_view(username, settle=False)
+    view = build_portfolio_view(username, settle=False, account_id=cuenta["id"] if cuenta else None)
     try:
         risk = portfolio_risk_for(username, view)
         decisions = advice.suggestions(risk)
