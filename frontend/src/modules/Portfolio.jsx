@@ -1,26 +1,48 @@
 import { useEffect, useState } from "react";
 import apiClient from "../api/client";
 import CompositionPie, { slices } from "../components/CompositionPie";
+import GestionPortafolios from "../components/GestionPortafolios";
+import PortafolioActual from "../components/PortafolioActual";
+import { PortafolioSelector, ResumenPortafolios } from "../components/Portafolios";
 import PortfolioRisk from "../components/PortfolioRisk";
 import { formatCurrency, formatDateTime, formatMoney, formatPeriodLabel, trendClass } from "../utils/format";
+import { activos, enPortafolios, nombresDe, usePortafolios } from "../utils/portafolios";
 import { REINVEST_LABEL } from "../utils/reinvest";
 
 // `client`: cartera de un cliente cuando la ve el admin; sin él, la propia.
+// Se ve el total del cliente o uno de sus portafolios (`cuentaId`).
 export default function Portfolio({ client }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [portafolios, recargarPortafolios] = usePortafolios(client);
+  const [cuentaId, setCuentaId] = useState(null); // null = el total
+  const [recarga, setRecarga] = useState(0); // subirlo vuelve a pedir la cartera
 
   const params = client ? { client } : undefined;
-  const load = () =>
-    apiClient
-      .get("/api/portfolio", { params })
-      .then(({ data }) => setData(data))
-      .catch(() => setError("No se pudo cargar la cartera."));
+  const load = () => setRecarga((n) => n + 1);
 
   useEffect(() => {
-    load();
-  }, [client]);
+    let vigente = true; // solo se pinta la respuesta del portafolio que sigue elegido
+    apiClient
+      .get("/api/portfolio", { params: { client, account: cuentaId ?? undefined } })
+      .then(({ data }) => vigente && setData(data))
+      // Un portafolio que ya no se puede ver (lo cerraron) regresa al total.
+      .catch(() => vigente && (cuentaId != null ? setCuentaId(null) : setError("No se pudo cargar la cartera.")));
+    return () => {
+      vigente = false;
+    };
+  }, [client, cuentaId, recarga]);
+
+  const verPortafolio = (id) => {
+    setNotice("");
+    setCuentaId(id);
+  };
+  const alCambiarPortafolios = (cerrado) => {
+    recargarPortafolios();
+    if (cerrado) setCuentaId(null);
+    else load();
+  };
 
   const setReinvest = (lot, mode) =>
     apiClient
@@ -36,11 +58,25 @@ export default function Portfolio({ client }) {
 
   const stocks = data.holdings.filter((h) => h.type === "accion");
   const bonds = data.holdings.filter((h) => h.type === "bono");
+  const cuenta = cuentaId != null && data.account?.id === cuentaId ? data.account : null;
+  // En el total con varios portafolios, cada fila dice en cuál está.
+  const varios = cuentaId == null && data.accounts?.length > 1;
+  const nombres = nombresDe(data.accounts);
 
   return (
     <>
       <section className="datil-card">
         <h2>{client ? "Cartera del cliente" : "Mi cartera"}</h2>
+        <PortafolioSelector portafolios={activos(portafolios)} value={cuentaId} onChange={verPortafolio} />
+        {cuenta && (
+          <PortafolioActual
+            key={cuenta.id}
+            cuenta={cuenta}
+            client={client}
+            vacio={data.holdings.length === 0 && data.cash === 0}
+            onCambio={alCambiarPortafolios}
+          />
+        )}
         <p className="datil-label">
           Todo en pesos mexicanos (MXN).
           {Object.keys(data.fx_rates).length > 0 &&
@@ -94,6 +130,8 @@ export default function Portfolio({ client }) {
           </div>
         </div>
 
+        {varios && <ResumenPortafolios cuentas={data.accounts} onVer={verPortafolio} />}
+
         {stocks.length > 0 && (
           <>
             <h3 className="datil-subheading">Acciones</h3>
@@ -103,6 +141,7 @@ export default function Portfolio({ client }) {
                   <tr>
                     <th>Símbolo</th>
                     <th>Nombre</th>
+                    {varios && <th>Portafolio</th>}
                     <th className="datil-col-num">Cantidad</th>
                     <th className="datil-col-num">Costo prom.</th>
                     <th className="datil-col-num">Precio</th>
@@ -116,6 +155,7 @@ export default function Portfolio({ client }) {
                     <tr key={h.symbol}>
                       <td>{h.symbol}</td>
                       <td>{h.name}</td>
+                      {varios && <td>{enPortafolios(h, nombres)}</td>}
                       <td className="datil-col-num">{h.quantity}</td>
                       <td className="datil-col-num">
                         {formatMoney(h.avg_cost, h.currency)}
@@ -154,6 +194,7 @@ export default function Portfolio({ client }) {
                   <tr>
                     <th>Símbolo</th>
                     <th>Nombre</th>
+                    {varios && <th>Portafolio</th>}
                     <th className="datil-col-num">Títulos</th>
                     <th className="datil-col-num">Tasa contratada</th>
                     <th>Compra</th>
@@ -171,6 +212,7 @@ export default function Portfolio({ client }) {
                     <tr key={h.lot_id ?? h.symbol + h.purchase_date}>
                       <td>{h.symbol}</td>
                       <td>{h.name}</td>
+                      {varios && <td>{enPortafolios(h, nombres)}</td>}
                       <td className="datil-col-num">{h.quantity}</td>
                       <td className="datil-col-num">{h.rate_at_purchase}%</td>
                       <td>{h.purchase_date}</td>
@@ -219,15 +261,19 @@ export default function Portfolio({ client }) {
           </>
         )}
 
-        {stocks.length === 0 && bonds.length === 0 && <p className="datil-label">Aún no tienes activos en cartera.</p>}
+        {stocks.length === 0 && bonds.length === 0 && (
+          <p className="datil-label">{cuenta ? "Este portafolio aún no tiene activos." : "Aún no tienes activos en cartera."}</p>
+        )}
       </section>
       {data.holdings.length > 0 && (
         <CompositionPie
-          title={client ? "Cómo se reparte su cartera" : "Cómo se reparte mi cartera"}
+          title={cuenta ? `Cómo se reparte «${cuenta.name}»` : client ? "Cómo se reparte su cartera" : "Cómo se reparte mi cartera"}
           data={slices([...data.holdings.map((h) => ({ name: h.symbol, value: h.value })), { name: "Efectivo", value: data.cash }])}
         />
       )}
-    {!client && (stocks.length > 0 || bonds.length > 0) && <PortfolioRisk />}
+      {/* El riesgo se mide sobre la cartera completa */}
+      {!client && cuentaId == null && (stocks.length > 0 || bonds.length > 0) && <PortfolioRisk />}
+      <GestionPortafolios client={client} portafolios={portafolios} onCambio={() => alCambiarPortafolios(false)} />
     </>
   );
 }

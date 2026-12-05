@@ -177,7 +177,12 @@ function ClientOperate({ client, onBack }) {
           ))}
         </div>
       </section>
-      {tab === "cartera" ? <Portfolio client={client.username} /> : <Trading key={tab} section={section} client={client.username} />}
+      {/* La llave con el cliente hace que sus portafolios y lo elegido no se mezclen con los del cliente anterior */}
+      {tab === "cartera" ? (
+        <Portfolio key={client.username} client={client.username} />
+      ) : (
+        <Trading key={`${tab}-${client.username}`} section={section} client={client.username} />
+      )}
     </>
   );
 }

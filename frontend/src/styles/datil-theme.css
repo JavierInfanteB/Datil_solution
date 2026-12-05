@@ -570,6 +570,35 @@ h1, h2, h3 {
   font-variant-numeric: tabular-nums;
 }
 
+/* Selector de portafolio: la etiqueta va pegada a sus botones */
+.datil-lapse-bar > .datil-label {
+  margin-right: 0.35rem;
+}
+
+/* Portafolio que se está viendo en Cartera: su objetivo y sus acciones (editar, cerrar) */
+.datil-portafolio-actual {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 0.75rem;
+}
+
+.datil-portafolio-actual > .datil-form-row,
+.datil-portafolio-actual > .datil-notice,
+.datil-portafolio-actual > .datil-error {
+  flex-basis: 100%;
+}
+
+.datil-portafolio-actual > .datil-form-row {
+  margin-bottom: 0;
+}
+
+.datil-portafolio-actual .datil-notice .datil-actions {
+  margin-top: 0.6rem;
+}
+
 /* Tabla de variaciones: se desplaza por dentro para no alargar la pantalla */
 .datil-table-scroll {
   max-height: 18rem;
