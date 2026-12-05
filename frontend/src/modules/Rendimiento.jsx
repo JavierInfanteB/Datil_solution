@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
 import apiClient from "../api/client";
+import { PortafolioSelector } from "../components/Portafolios";
+import { usePortafolios } from "../utils/portafolios";
 import { formatCurrency, trendClass } from "../utils/format";
 import { apiError } from "../utils/errors";
 
 // Valoración por fecha de corte (RF-04), rendimiento de un periodo (RF-05) y comparación de dos periodos (RF-10).
 // `client`: solo cuando el consultor o el admin miran la cartera de un cliente.
+// El rendimiento y la comparación se miden del total o de un portafolio (`account`); el corte es del cliente, con su desglose.
 const dia = (iso) => (iso ? iso.slice(0, 10) : "—");
 const hoy = () => new Date().toISOString().slice(0, 10);
 const haceDias = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
@@ -47,6 +50,8 @@ function Valoracion({ params }) {
       .get(`/api/valuation/cuts/${id}`, { params })
       .then(({ data }) => setDetalle(data))
       .catch((err) => setError(apiError(err, "No se pudo abrir el corte.")));
+  // Un corte de un cliente con varios portafolios dice cuánto había en cada uno.
+  const varios = detalle?.portafolios?.length > 1;
 
   return (
     <>
@@ -74,16 +79,37 @@ function Valoracion({ params }) {
             <div><span className="datil-label">Metodología</span><strong>{detalle.metodologia.clave} {detalle.metodologia.version}</strong></div>
           </div>
           <p className="datil-period-tag">Calidad de los datos: {CALIDAD[detalle.calidad] ?? detalle.calidad}.{detalle.nota ? ` ${detalle.nota}.` : ""}</p>
+          {varios && (
+            <>
+              <h3 className="datil-subheading">Por portafolio</h3>
+              <div className="datil-table-wrap" tabIndex={0}>
+                <table className="datil-table">
+                  <thead><tr><th>Portafolio</th><th className="datil-col-num">Patrimonio</th><th className="datil-col-num">Invertido</th><th className="datil-col-num">Efectivo</th></tr></thead>
+                  <tbody>
+                    {detalle.portafolios.map((k) => (
+                      <tr key={k.cuenta_id}>
+                        <td>{k.nombre}</td>
+                        <td className="datil-col-num">{formatCurrency(k.patrimonio_mxn)}</td>
+                        <td className="datil-col-num">{formatCurrency(k.invertido_mxn)}</td>
+                        <td className="datil-col-num">{formatCurrency(k.efectivo_mxn)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <h3 className="datil-subheading">Posiciones</h3>
+            </>
+          )}
           <div className="datil-table-wrap" tabIndex={0}>
             <table className="datil-table">
               <thead>
-                <tr><th>Instrumento</th><th>Tipo</th><th className="datil-col-num">Cantidad</th><th className="datil-col-num">Precio</th><th>Moneda</th><th className="datil-col-num">Tipo de cambio</th><th className="datil-col-num">Valor (MXN)</th><th>Fuente</th></tr>
+                <tr><th>Instrumento</th>{varios && <th>Portafolio</th>}<th>Tipo</th><th className="datil-col-num">Cantidad</th><th className="datil-col-num">Precio</th><th>Moneda</th><th className="datil-col-num">Tipo de cambio</th><th className="datil-col-num">Valor (MXN)</th><th>Fuente</th></tr>
               </thead>
               <tbody>
-                {detalle.posiciones.length === 0 && <tr><td colSpan={8}>La cartera no tenía posiciones ese día.</td></tr>}
+                {detalle.posiciones.length === 0 && <tr><td colSpan={varios ? 9 : 8}>La cartera no tenía posiciones ese día.</td></tr>}
                 {detalle.posiciones.map((p, i) => (
                   <tr key={`${p.simbolo}-${i}`}>
-                    <td>{p.simbolo}</td><td>{p.tipo}</td>
+                    <td>{p.simbolo}</td>{varios && <td>{p.portafolio}</td>}<td>{p.tipo}</td>
                     <td className="datil-col-num">{p.cantidad}</td><td className="datil-col-num">{p.precio}</td>
                     <td>{p.moneda}</td><td className="datil-col-num">{p.tipo_cambio}</td>
                     <td className="datil-col-num">{formatCurrency(p.valor_mxn)}</td><td>{p.fuente_precio}</td>
@@ -120,20 +146,21 @@ function Valoracion({ params }) {
   );
 }
 
-function Periodo({ params }) {
+function Periodo({ params, selector }) {
   const [desde, setDesde] = useState(haceDias(30));
   const [hasta, setHasta] = useState(hoy());
-  const [r, setR] = useState(null);
+  const [calculo, setCalculo] = useState(null); // { cuenta, datos }: el resultado y de qué portafolio es
   const [error, setError] = useState("");
+  const r = calculo && calculo.cuenta === params.account ? calculo.datos : null;
 
   const calcular = (e) => {
     e.preventDefault();
     setError("");
     apiClient
       .get("/api/valuation/performance", { params: { ...params, from: desde, to: hasta } })
-      .then(({ data }) => setR(data))
+      .then(({ data }) => setCalculo({ cuenta: params.account, datos: data }))
       .catch((err) => {
-        setR(null);
+        setCalculo(null);
         setError(apiError(err, "No se pudo calcular el rendimiento."));
       });
   };
@@ -144,6 +171,7 @@ function Periodo({ params }) {
       <p className="datil-period-tag">
         La ganancia no cuenta como ganancia el dinero que depositas o retiras. El rendimiento ponderado por tiempo (TWR) mide cómo se portaron las inversiones; el ponderado por dinero (MWR) toma en cuenta cuándo pusiste y sacaste dinero.
       </p>
+      {selector}
       <form onSubmit={calcular}>
         <div className="datil-form-row">
           <label>Desde<input type="date" required value={desde} max={hasta} onChange={(e) => setDesde(e.target.value)} /></label>
@@ -176,10 +204,11 @@ function Periodo({ params }) {
 
 const Celda = ({ valor, formato = formatCurrency }) => <td className={`datil-col-num ${trendClass(valor)}`}>{valor == null ? "N/D" : formato(valor)}</td>;
 
-function Comparar({ params }) {
+function Comparar({ params, selector }) {
   const [p, setP] = useState({ from_a: haceDias(60), to_a: haceDias(30), from_b: haceDias(30), to_b: hoy() });
-  const [c, setC] = useState(null);
+  const [comparacion, setComparacion] = useState(null); // { cuenta, datos }: la comparación y de qué portafolio es
   const [error, setError] = useState("");
+  const c = comparacion && comparacion.cuenta === params.account ? comparacion.datos : null;
   const campo = (id, texto) => <label>{texto}<input type="date" required value={p[id]} onChange={(e) => setP({ ...p, [id]: e.target.value })} /></label>;
 
   const comparar = (e) => {
@@ -187,9 +216,9 @@ function Comparar({ params }) {
     setError("");
     apiClient
       .get("/api/valuation/compare", { params: { ...params, ...p } })
-      .then(({ data }) => setC(data))
+      .then(({ data }) => setComparacion({ cuenta: params.account, datos: data }))
       .catch((err) => {
-        setC(null);
+        setComparacion(null);
         setError(apiError(err, "No se pudieron comparar los periodos."));
       });
   };
@@ -224,6 +253,7 @@ function Comparar({ params }) {
   return (
     <section className="datil-card">
       <h2>Comparar dos periodos</h2>
+      {selector}
       <form onSubmit={comparar}>
         <div className="datil-form-row">{campo("from_a", "Periodo A desde")}{campo("to_a", "Periodo A hasta")}</div>
         <div className="datil-form-row">{campo("from_b", "Periodo B desde")}{campo("to_b", "Periodo B hasta")}</div>
@@ -282,8 +312,12 @@ function Comparar({ params }) {
 }
 
 export default function Rendimiento({ section, client }) {
+  const [portafolios] = usePortafolios(client);
+  const [cuentaId, setCuentaId] = useState(null); // null = el total del cliente
   const params = client ? { client } : undefined;
-  if (section?.id === "periodo") return <Periodo params={params} />;
-  if (section?.id === "comparar") return <Comparar params={params} />;
+  const deLaCuenta = { ...params, account: cuentaId ?? undefined };
+  const selector = <PortafolioSelector portafolios={portafolios} value={cuentaId} onChange={setCuentaId} />;
+  if (section?.id === "periodo") return <Periodo params={deLaCuenta} selector={selector} />;
+  if (section?.id === "comparar") return <Comparar params={deLaCuenta} selector={selector} />;
   return <Valoracion params={params} />;
 }

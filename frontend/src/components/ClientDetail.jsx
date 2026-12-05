@@ -5,6 +5,8 @@ import { apiError, pct } from "../utils/risk";
 import ClientPlan from "./ClientPlan";
 import { PortfolioRiskDetail } from "./PortfolioRisk";
 import CompositionPie, { slices } from "./CompositionPie";
+import { enPortafolios, nombresDe } from "../utils/portafolios";
+import { ResumenPortafolios } from "./Portafolios";
 import { RiskBadge } from "./RiskParts";
 
 const SIDE_LABEL = { buy: "Compra", sell: "Venta", coupon: "Cupón", redeem: "Vencimiento" };
@@ -60,6 +62,8 @@ export default function ClientDetail({ username, onBack }) {
 
 function Overview({ detail }) {
   const { client, portfolio, risk } = detail;
+  const varios = portfolio.accounts?.length > 1; // con varios portafolios se ve cuánto hay en cada uno
+  const nombres = nombresDe(portfolio.accounts);
   return (
     <>
       <section className="datil-card">
@@ -78,6 +82,7 @@ function Overview({ detail }) {
             <strong>{portfolio.holdings_count}</strong>
           </div>
         </div>
+        {varios && <ResumenPortafolios cuentas={portfolio.accounts} />}
       </section>
 
       <CompositionPie
@@ -93,6 +98,7 @@ function Overview({ detail }) {
               <thead>
                 <tr>
                   <th>Activo</th>
+                  {varios && <th>Portafolio</th>}
                   <th className="datil-col-num">Cantidad</th>
                   <th className="datil-col-num">Valor</th>
                   <th className="datil-col-num">Ganancia o pérdida</th>
@@ -105,6 +111,7 @@ function Overview({ detail }) {
                       <strong>{h.symbol}</strong>
                       <span className="datil-period-tag"> {h.name}</span>
                     </td>
+                    {varios && <td>{enPortafolios(h, nombres)}</td>}
                     <td className="datil-col-num">{h.quantity}</td>
                     <td className="datil-col-num">{formatCurrency(h.value)}</td>
                     <td className={`datil-col-num ${trendClass(h.gain_mxn)}`}>
