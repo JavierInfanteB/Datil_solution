@@ -47,8 +47,7 @@ def armar_corte_cliente(vistas, fecha_corte):
     """
     partes = [(cuenta, armar_corte(vista, fecha_corte)) for cuenta, vista in vistas]
     sin_valor = sorted({f["symbol"] for _, v in vistas for f in v["holdings"] if f.get("value") is None})
-    efectivo = sum((k["efectivo_mxn"] for _, k in partes), Decimal("0.00"))
-    invertido = sum((k["invertido_mxn"] for _, k in partes), Decimal("0.00"))
+    efectivo, invertido = _suma(partes, "efectivo_mxn"), _suma(partes, "invertido_mxn")
     return {
         "fecha_corte": fecha_corte,
         "efectivo_mxn": efectivo,
@@ -57,9 +56,16 @@ def armar_corte_cliente(vistas, fecha_corte):
         "calidad": "parcial" if any(k["calidad"] == "parcial" for _, k in partes) else "completa",
         "nota": "Sin precio de mercado, fuera del corte: " + ", ".join(sin_valor) if sin_valor else None,
         "posiciones": [{**p, "cuenta_id": cuenta} for cuenta, k in partes for p in k["posiciones"]],
-        "portafolios": [{"cuenta_id": cuenta, "efectivo_mxn": k["efectivo_mxn"], "invertido_mxn": k["invertido_mxn"],
-                         "patrimonio_mxn": k["patrimonio_mxn"]} for cuenta, k in partes],
+        "portafolios": [_desglose(cuenta, k) for cuenta, k in partes],
     }
+
+
+def _suma(partes, llave):
+    return sum((k[llave] for _, k in partes), Decimal("0.00"))
+
+
+def _desglose(cuenta, corte):
+    return {"cuenta_id": cuenta, **{llave: corte[llave] for llave in ("efectivo_mxn", "invertido_mxn", "patrimonio_mxn")}}
 
 
 def _posicion(fila, tipos_de_cambio):

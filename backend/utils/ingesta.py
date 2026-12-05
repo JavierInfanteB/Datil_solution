@@ -229,8 +229,9 @@ ESQUEMAS = {
     },
     "movimientos": {
         "campos": {"usuario": (_texto(50), True), "fecha_hora": (_fecha_hora, True), "tipo": (_opcion("deposito", "retiro"), True),
-                   "monto_mxn": (_decimal(positivo=True, maximo_exclusivo=MONTO_MAX, decimales=2), True), "nota": (_texto(200), False)},
-        "clave": ("usuario", "fecha_hora", "tipo", "monto_mxn"),
+                   "monto_mxn": (_decimal(positivo=True, maximo_exclusivo=MONTO_MAX, decimales=2), True), "nota": (_texto(200), False),
+                   "portafolio": (_texto(60), False)},  # sin portafolio, el movimiento va al Principal del cliente
+        "clave": ("usuario", "portafolio", "fecha_hora", "tipo", "monto_mxn"),
     },
     "posiciones": {
         "campos": {"usuario": (_texto(50), True), "simbolo": (_texto(20, mayusculas=True), True), "tipo": (_opcion("accion", "bono"), True),
@@ -276,7 +277,7 @@ def validar(tipo, filas, ahora):
     for numero, crudas in filas:
         fila, problemas = _validar_fila(esquema, numero, crudas, ahora)
         if not problemas:
-            clave = tuple(fila[c] for c in esquema["clave"])
+            clave = tuple(fila.get(c) for c in esquema["clave"])  # un campo opcional vacio tambien cuenta
             if clave in vistas:
                 problemas.append(_error(numero, None, f"Fila duplicada: igual a la fila {vistas[clave]}"))
             else:

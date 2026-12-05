@@ -85,39 +85,70 @@ def _clientes(nombres):
         "SELECT id, usuario, efectivo_mxn FROM usuarios WHERE rol = 'usuario' AND usuario = ANY(%s)", (list(nombres),))}
 
 
-def _saldos_que_no_alcanzan(clientes, neto, primer_retiro):
-    """Un error por cliente cuyo saldo no cubre el neto de la carga, en la fila de su primer retiro."""
-    return [_error(primer_retiro[usuario], "monto_mxn",
-                   f"El saldo de {usuario} no alcanza: tiene {clientes[usuario]['efectivo_mxn']} y el neto de la carga es {delta}")
-            for usuario, delta in neto.items() if clientes[usuario]["efectivo_mxn"] + delta < 0]
+def _portafolios(clientes):
+    """{(usuario_id, nombre en minusculas): portafolio} de esos clientes, y {usuario_id: su Principal}."""
+    filas = c.fetch_all("SELECT id, usuario_id, nombre, principal, estado, efectivo_mxn FROM cuentas WHERE usuario_id = ANY(%s)",
+                        ([u["id"] for u in clientes.values()],))
+    return ({(k["usuario_id"], k["nombre"].lower()): k for k in filas}, {k["usuario_id"]: k for k in filas if k["principal"]})
+
+
+def _saldos_que_no_alcanzan(neto, cuentas, primer_retiro):
+    """Un error por portafolio cuyo saldo no cubre el neto de la carga, en la fila de su primer retiro."""
+    return [_error(primer_retiro[cuenta_id], "monto_mxn",
+                   f"El saldo de «{cuentas[cuenta_id][1]['nombre']}» de {cuentas[cuenta_id][0]} no alcanza: "
+                   f"tiene {cuentas[cuenta_id][1]['efectivo_mxn']} y el neto de la carga es {delta}")
+            for cuenta_id, delta in neto.items() if cuentas[cuenta_id][1]["efectivo_mxn"] + delta < 0]
+
+
+def _portafolio_de_fila(numero, f, usuario_id, por_nombre, principales):
+    """(portafolio, error) de la fila: el que nombra (activo) o el Principal del cliente."""
+    if not f.get("portafolio"):
+        return principales[usuario_id], None
+    cuenta = por_nombre.get((usuario_id, f["portafolio"].lower()))
+    if cuenta is None or cuenta["estado"] != "activa":
+        motivo = "no existe" if cuenta is None else "está cerrado"
+        return None, _error(numero, "portafolio", f"El portafolio «{f['portafolio']}» de {f['usuario']} {motivo}")
+    return cuenta, None
+
+
+def _movimientos_previos(usuario_ids):
+    """{(portafolio, fecha_hora, tipo, monto)} de los depositos y retiros que ya existen: lo repetido es duplicado."""
+    return {(m["cuenta_id"], m["fecha_hora"], m["tipo"], m["monto"]) for m in c.fetch_all(
+        "SELECT cuenta_id, fecha_hora, tipo, abs(monto_mxn) AS monto FROM movimientos_efectivo"
+        " WHERE tipo IN ('deposito', 'retiro') AND usuario_id = ANY(%s)", (usuario_ids,))}
 
 
 def preparar_movimientos(filas):
     clientes = _clientes({f["usuario"] for _, f in filas})
     errores = [_error(n, "usuario", f"El cliente {f['usuario']} no existe") for n, f in filas if f["usuario"] not in clientes]
     validas = [(n, f) for n, f in filas if f["usuario"] in clientes]
-    previos = {(m["usuario_id"], m["fecha_hora"], m["tipo"], m["monto"]) for m in c.fetch_all(
-        "SELECT usuario_id, fecha_hora, tipo, abs(monto_mxn) AS monto FROM movimientos_efectivo"
-        " WHERE tipo IN ('deposito', 'retiro') AND usuario_id = ANY(%s)", ([clientes[f["usuario"]]["id"] for _, f in validas],))}
-    nuevas, neto, primer_retiro = [], {}, {}
+    por_nombre, principales = _portafolios(clientes)
+    previos = _movimientos_previos([clientes[f["usuario"]]["id"] for _, f in validas])
+    nuevas, neto, cuentas, primer_retiro = [], {}, {}, {}
     for numero, f in validas:
         usuario_id = clientes[f["usuario"]]["id"]
-        if (usuario_id, f["fecha_hora"], f["tipo"], f["monto_mxn"]) in previos:
+        cuenta, error = _portafolio_de_fila(numero, f, usuario_id, por_nombre, principales)
+        if error:
+            errores.append(error)
             continue
-        nuevas.append({"usuario_id": usuario_id, "fecha_hora": f["fecha_hora"], "tipo": f["tipo"], "monto_mxn": f["monto_mxn"],
-                       "nota": f.get("nota")})
-        neto[f["usuario"]] = neto.get(f["usuario"], Decimal(0)) + (f["monto_mxn"] if f["tipo"] == "deposito" else -f["monto_mxn"])
+        if (cuenta["id"], f["fecha_hora"], f["tipo"], f["monto_mxn"]) in previos:
+            continue
+        nuevas.append({"usuario_id": usuario_id, "cuenta_id": cuenta["id"], "fecha_hora": f["fecha_hora"], "tipo": f["tipo"],
+                       "monto_mxn": f["monto_mxn"], "nota": f.get("nota")})
+        cuentas[cuenta["id"]] = (f["usuario"], cuenta)
+        neto[cuenta["id"]] = neto.get(cuenta["id"], Decimal(0)) + (f["monto_mxn"] if f["tipo"] == "deposito" else -f["monto_mxn"])
         if f["tipo"] == "retiro":
-            primer_retiro.setdefault(f["usuario"], numero)
-    return errores + _saldos_que_no_alcanzan(clientes, neto, primer_retiro), nuevas
+            primer_retiro.setdefault(cuenta["id"], numero)
+    return errores + _saldos_que_no_alcanzan(neto, cuentas, primer_retiro), nuevas
 
 
 def aplicar_movimientos(nuevas, carga_id, enviado_por):
     # Depositos primero: un retiro no debe fallar porque en el archivo aparezca antes que el deposito que lo respalda.
     for m in sorted(nuevas, key=lambda m: (m["tipo"] != "deposito", m["fecha_hora"])):
         c.execute(
-            "INSERT INTO movimientos_efectivo (usuario_id, fecha_hora, tipo, monto_mxn, hecho_por, nota) VALUES (%s, %s, %s, %s, %s, %s)",
-            (m["usuario_id"], m["fecha_hora"], m["tipo"], m["monto_mxn"] if m["tipo"] == "deposito" else -m["monto_mxn"], enviado_por, m["nota"]))
+            "INSERT INTO movimientos_efectivo (usuario_id, cuenta_id, fecha_hora, tipo, monto_mxn, hecho_por, nota)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (m["usuario_id"], m["cuenta_id"], m["fecha_hora"], m["tipo"], m["monto_mxn"] if m["tipo"] == "deposito" else -m["monto_mxn"], enviado_por, m["nota"]))
     return len(nuevas)
 
 
