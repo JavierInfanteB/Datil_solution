@@ -69,6 +69,11 @@ GRANT INSERT ON eventos_corporativos TO datil_app;
 -- Monedas: cada cambio es una version nueva; de una version solo se cierra su vigencia.
 GRANT INSERT ON monedas TO datil_app;
 GRANT UPDATE (vigente_hasta) ON monedas TO datil_app;
+-- Portafolios: la aplicacion los abre, renombra y cierra, pero no les da saldo ni los marca como Principal
+-- (el saldo lo mueve el libro de efectivo y el Principal lo crea la base con el cliente).
+GRANT INSERT (usuario_id, nombre, objetivo, creada_por) ON cuentas TO datil_app;
+GRANT UPDATE (nombre, objetivo, estado, cerrada_en) ON cuentas TO datil_app;
+GRANT INSERT ON cortes_valoracion_cuentas TO datil_app;
 
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA datil TO datil_app;
 -- Los permisos futuros no se heredan solos: este script se vuelve a ejecutar en cada arranque (ver run_migrations.py).
