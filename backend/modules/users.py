@@ -17,6 +17,7 @@ users_bp = Blueprint("users", __name__, url_prefix="/api/users")
 
 USERNAME = re.compile(r"^[a-z0-9_.-]{3,32}$")
 MAX_NAME = 120  # usuarios.nombre es VARCHAR(120)
+ROLE_NAMES = {"usuario": "cliente", "consultor": "consultor", "admin": "administrador"}
 PUBLIC_FIELDS = ("id", "username", "name", "role", "puesto", "consultant", "disabled", "deleted")
 
 
@@ -128,6 +129,7 @@ def update_user(username):
     if error:
         return jsonify({"error": error}), 400
 
+    orphans = []
     with c.transaction():
         if "password" in body:
             repo.set_password(username, generate_password_hash(body["password"]))
@@ -147,28 +149,40 @@ def update_user(username):
             elif body["disabled"] and not user["disabled"]:
                 repo.set_state(username, "suspendido")
         if new_role != user["role"]:
-            _change_role(user, new_role)
+            orphans = _change_role(user, new_role)
         _apply_assignment(username, body)  # el puesto que venga en el mismo cambio queda despues de vaciar el anterior
+    if orphans:  # ya guardado: se avisa de algo que si paso
+        notifications.a_administradores("Clientes sin consultor", _orphans_text(user, new_role, orphans))
     return jsonify(_public(repo.get_user(username=username)))
 
 
 def _change_role(user, new_role):
     """Cambia el rol sin arrastrar nada del anterior y lo deja en la bitacora con el antes y el despues.
 
-    Un cliente deja de tener consultor y un consultor que deja de serlo suelta a sus clientes. El puesto y los
-    permisos propios se vacian: eran del rol anterior y el admin le da el puesto del nuevo.
+    Un cliente deja de tener consultor y un consultor que deja de serlo suelta a sus clientes, que devuelve para
+    avisar a los administradores. El puesto y los permisos propios se vacian: eran del rol anterior y el admin le
+    da el puesto del nuevo.
     """
     username = user["username"]
     before = {"rol": user["role"], "puesto": user["puesto"], "permisos": repo.own_permissions(username)}
+    orphans = []
     if new_role != "usuario":
         repo.set_consultant(username, None)
     if new_role != "consultor":
+        orphans = repo.clients_of(username)
         repo.release_clients_of(username)
     repo.set_role(username, new_role)
     repo.set_puesto(username, None)
     repo.set_permissions(username, [])
     audit.record_action("rol_cambiar", "usuarios", user["id"], username,
                         {"rol": new_role, "puesto": None, "permisos": []}, before=before)
+    return orphans
+
+
+def _orphans_text(user, new_role, orphans):
+    names = ", ".join(f"{o['name']} ({o['username']})" for o in orphans)
+    return (f"{user['name']} ({user['username']}) dejó de ser consultor (ahora es {ROLE_NAMES.get(new_role, new_role)}) "
+            f"y {len(orphans)} cliente(s) quedaron sin consultor: {names}. Asígnales otro en Usuarios, columna Consultor.")
 
 
 def _in_zero(username):
