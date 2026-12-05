@@ -1,5 +1,6 @@
 """Avisos del consultor a sus clientes y del sistema (tabla avisos)."""
 from db import connection as c
+from db import integraciones as integraciones_repo
 from db.connection import iso
 
 from flask import current_app
@@ -58,6 +59,21 @@ def canales_de(username):
     canales = entrega.canales(preferencias(username), tiene_telegram=chat is not None and telegram.enabled(),
                               tiene_correo=destino is not None and avisos_correo.enabled())
     return canales, chat, destino
+
+
+def a_administradores(titulo, texto):
+    """Telegram y correo a cada administrador activo que los tenga y no los haya apagado (el admin no tiene bandeja web).
+
+    Devuelve a cuantos se les aviso por algun canal externo."""
+    avisados = 0
+    for admin in integraciones_repo.administradores():
+        canales, chat, destino = canales_de(admin)
+        if "telegram" in canales:
+            telegram.send(chat, f"Datil Solutions · {titulo}\n\n{texto}")
+        if "correo" in canales:
+            avisos_correo.send(destino, titulo, texto)
+        avisados += len(canales) > 1        # "web" siempre va en la lista: solo cuenta si hubo un canal externo
+    return avisados
 
 
 def add(recipient, sender, kind, title, message, event_id=None):
