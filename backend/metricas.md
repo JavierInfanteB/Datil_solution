@@ -37,7 +37,7 @@ tasa real (3, 10, 20 y 30 años) y BPA (BPAG28 mensual, BPAG91 trimestral y BPA1
 
 - Tasa: en bonos, lo que la plataforma muestra como "precio" es la tasa vigente en porcentaje, y sus cambios se miden en puntos porcentuales (pp).
 - CETES: se compran con descuento (por debajo de su valor nominal de 10 pesos) y al vencer pagan el nominal. No pagan cupones.
-- Bono M: se compra cerca de su valor nominal y paga cupones de tasa fija; al vencer paga el nominal más sus cupones.
+- Bono M: se compra cerca de su valor nominal y paga un cupón de tasa fija cada 182 días; al vencer paga el nominal junto con el último cupón.
 - Udibonos: pagan una tasa real sobre un valor que se ajusta con la inflación.
 - Tasa contratada: la tasa de la subasta en la que entró la compra.
 - Valor hoy: lo que se recibiría al vender hoy, a las tasas de mercado de hoy. Si no hay tasas de mercado disponibles se muestra el valor devengado.
@@ -49,6 +49,16 @@ registra a más tardar el lunes, y se puede cancelar hasta ese día. No todos lo
 
 Vender antes del vencimiento: se puede vender a precio de mercado hasta 3 días hábiles antes del vencimiento. Si
 las tasas subieron desde la compra se recibe menos, y si bajaron, más. Si se mantiene hasta el final se recibe lo pactado.
+
+## Rendimiento de la cartera
+
+Son resultados ya ocurridos; no indican que vayan a repetirse. Se miden entre cortes de valoración.
+
+- Ganancia o pérdida: valor final menos valor inicial, sin contar lo que el cliente depositó o retiró. Un depósito no es ganancia y un retiro no es pérdida.
+- Rendimiento ponderado por tiempo (TWR): el rendimiento de la cartera sin importar cuándo entró o salió el dinero; es el que se compara contra otros.
+- Rendimiento ponderado por dinero (TIR): lo que vivió el cliente con sus propias fechas de depósito y retiro.
+- Sin un corte nuevo, el valor es el del último corte más lo depositado y menos lo retirado después: lo que se movió el mercado aparece cuando se genera un corte.
+- Por portafolio: los traspasos desde o hacia el Principal cuentan como dinero que entra o sale de ese portafolio; en el total del cliente se anulan.
 
 ## Riesgo del portafolio
 
